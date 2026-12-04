@@ -4063,6 +4063,8 @@ function ofWorked(rec) { if (!rec || !rec.in || !rec.out) return null; const m =
 // ---- day classification (holiday / week off are detected automatically, never stored as attendance) ----
 const ofRec = (data, key) => { const r = data.days[key]; return r && !r.deleted ? r : null; };
 const ofHolidayOn = (data, key) => ofLive(data.holidays).find((h) => h.date === key) || null;
+// Name of the holiday on a date (company holiday first, then the built-in Indian holiday list); "" if none.
+const ofHolName = (data, key) => { const h = ofHolidayOn(data, key); if (h && h.name) return h.name; const ih = ofIndiaHoliday(key); return ih ? ih.name : ""; };
 function ofDayInfo(data, key) {
   const rec = ofRec(data, key), hol = ofHolidayOn(data, key), work = data.settings.workDays.includes(ofDow(key));
   const auto = hol ? "holiday" : !work ? "weekoff" : "working";
@@ -4187,7 +4189,18 @@ function ofCarryIn(data, typeId, yearId, todayKey, depth) {
 function ofBalances(data, key, todayKey) {
   const year = ofLeaveYear(data, key);
   const active = ofActiveMonths(data, year), nActive = Object.keys(active).length;
-  return ofLive(data.leaveTypes).map((t) => { const ci = ofCarryIn(data, t.id, year.id, todayKey), u = ofLeaveUsed(data, t.id, year, todayKey), q = ofIsMonthly(t) ? (+t.quota || 0) * nActive : (+t.quota || 0), avail = q + ci; return { type: t, year, quota: q, carryIn: ci, available: avail, taken: u.taken, planned: u.planned, remaining: avail - u.taken - u.planned }; });
+  return ofLive(data.leaveTypes).map((t) => { const ci = ofCarryIn(data, t.id, year.id, todayKey), u = ofLeaveUsed(data, t.id, year, todayKey), q = ofIsMonthly(t) ? (+t.quota || 0) * nActive : (+t.quota || 0), avail = q + ci; return { type: t, year, quota: q, carryIn: ci, available: avail, taken: u.taken, planned: u.planned, remaining: avail - u.taken - u.planned, excess: Math.max(0, u.taken + u.planned - avail), excessTaken: Math.max(0, u.taken - avail) }; });
+}
+// Month-by-month eligibility for a monthly leave type: a month is eligible (quota granted) only if it holds attendance/leave entries.
+function ofMonthlyRows(data, t, year, todayKey) {
+  const act = ofActiveMonths(data, year), a = year.start.split("-").map(Number), rows = []; let cum = 0;
+  for (let i = 0; i < 12; i++) {
+    const d = new Date(a[0], a[1] - 1 + i, 1), ym = `${d.getFullYear()}-${OF_P2(d.getMonth() + 1)}`; let used = 0;
+    for (const k in data.days) { if (k.slice(0, 7) !== ym) continue; const r = data.days[k]; if (!r || r.deleted || r.leaveType !== t.id) continue; used += r.status === "leave" ? 1 : r.status === "half" ? 0.5 : 0; }
+    const elig = act[ym] ? (+t.quota || 0) : 0; cum += elig - used;
+    rows.push({ ym, active: !!act[ym], elig, used, balance: cum });
+  }
+  return rows;
 }
 // days to consume for a leave application over [from..to]
 function ofPlanLeave(data, from, to, half, skipOff) {
@@ -4330,7 +4343,8 @@ function OfEntryForm({ data, date, now, onBack, onSave, onDelete, say }) {
     const r = ofRec(data, k), info = ofDayInfo(data, k);
     return { date: k, status: r ? r.status : info.auto === "working" ? (k <= todayKey ? "present" : "leave") : info.auto, inT: r && r.in ? ofHHMM(r.in) : "", outT: r && r.out ? ofHHMM(r.out) : "", leaveType: r ? r.leaveType || null : (ofLive(data.leaveTypes)[0] || {}).id || null, halfSide: r && r.halfSide ? r.halfSide : "first", note: r ? r.note || "" : "" };
   };
-  const [f, setF] = useState(() => init(date));
+  const initH = (k) => { const o = init(k); if (o.status === "holiday" && !o.note) o.note = ofHolName(data, k); return o; };
+  const [f, setF] = useState(() => initH(date));
   const set = (p) => setF((x) => ({ ...x, ...p }));
   const ex = ofRec(data, f.date), timed = f.status === "present" || f.status === "wfh" || f.status === "half", isLeave = f.status === "leave" || f.status === "half";
   const types = ofLive(data.leaveTypes), pl = ofPlanned(data, f.date || todayKey);
@@ -4342,9 +4356,9 @@ function OfEntryForm({ data, date, now, onBack, onSave, onDelete, say }) {
   return (
     <div className="fx-form" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <FormHeader onBack={onBack}>{ex ? "Edit attendance" : "Add attendance"}</FormHeader>
-      <FL t="Date"><TextField type="date" value={f.date} onChange={(e) => { const v = e.target.value; if (ofValidKey(v)) setF(init(v)); else set({ date: v }); }} /></FL>
+      <FL t="Date"><TextField type="date" value={f.date} onChange={(e) => { const v = e.target.value; if (ofValidKey(v)) setF(initH(v)); else set({ date: v }); }} /></FL>
       <FL t="Status">
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>{Object.keys(OF_STATUS).map((s) => <ChipButton key={s} label={OF_STATUS[s].label} active={f.status === s} onClick={() => set({ status: s })} />)}</div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>{Object.keys(OF_STATUS).map((s) => <ChipButton key={s} label={OF_STATUS[s].label} active={f.status === s} onClick={() => set(s === "holiday" ? (f.note ? { status: s } : { status: s, note: ofHolName(data, f.date) }) : f.status === "holiday" && f.note && f.note === ofHolName(data, f.date) ? { status: s, note: "" } : { status: s })} />)}</div>
       </FL>
       {isLeave && (
         <FL t="Leave type">
@@ -4411,10 +4425,10 @@ function OfApplyForm({ data, init, now, onBack, onApply }) {
             <div style={{ fontSize: 15, fontWeight: 700, color: INK }}>{ofNum(total)} day{total === 1 ? "" : "s"} of leave{plan.skipped.length ? <span style={{ fontWeight: 500, color: INK_DIM }}> {"\u00b7"} {plan.skipped.length} off day{plan.skipped.length === 1 ? "" : "s"} skipped</span> : null}</div>
             {f.typeId ? proj.map((p) => (
               <div key={p.year.id} style={{ fontSize: 13.5, marginTop: 5, color: p.after < 0 ? CORAL : INK_DIM, fontWeight: p.after < 0 ? 700 : 500 }}>
-                {proj.length > 1 ? `${p.year.label}: ` : "Balance: "}{ofNum(p.before)} {"\u2192"} {ofNum(p.after)} days{p.after < 0 ? ` (short by ${ofNum(-p.after)})` : ""}
+                {proj.length > 1 ? `${p.year.label}: ` : "Balance: "}{ofNum(p.before)} {"\u2192"} {ofNum(p.after)} days{p.after < 0 ? ` (excess ${ofNum(-p.after)})` : ""}
               </div>
             )) : <div style={{ fontSize: 13.5, marginTop: 5, color: INK_DIM }}>No balance will be deducted.</div>}
-            {neg ? <div style={{ fontSize: 13, marginTop: 6, color: CORAL, fontWeight: 700 }}>Warning: this will make your balance negative.</div> : null}
+            {neg ? <div style={{ fontSize: 13, marginTop: 6, color: CORAL, fontWeight: 700 }}>Warning: this exceeds your available quota. The extra days will show as excess leave.</div> : null}
             {plan.conflicts.length ? <div style={{ fontSize: 12.5, marginTop: 6, color: INK_DIM }}>{plan.conflicts.length} day{plan.conflicts.length === 1 ? " already has" : "s already have"} attendance recorded and will be left as they are: {plan.conflicts.slice(0, 4).map(ofDayLabel).join(", ")}{plan.conflicts.length > 4 ? "\u2026" : ""}</div> : null}
           </>
         )}
@@ -4501,7 +4515,7 @@ function OfSettings({ data, now, setSettings, commit, push, onBack, say, askConf
         {types.map((t) => (
           <OfRowCard key={t.id}>
             <span style={{ width: 10, height: 10, borderRadius: 5, background: t.color, flexShrink: 0 }} />
-            <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 15, fontWeight: 600, color: INK }}>{t.name}</div><div style={{ fontSize: 12.5, color: INK_FAINT }}>{ofNum(+t.quota || 0)} days / {ofIsMonthly(t) ? "month" : "year"} {"\u00b7"} {ofIsMonthly(t) ? "months with no entries are ignored" : +t.carry > 0 ? `carry forward up to ${ofNum(+t.carry)}` : "no carry forward"}</div></div>
+            <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 15, fontWeight: 600, color: INK }}>{t.name}</div><div style={{ fontSize: 12.5, color: INK_FAINT }}>{ofNum(+t.quota || 0)} days / {ofIsMonthly(t) ? "month" : "year"} {"\u00b7"} {ofIsMonthly(t) ? `eligible ${ofNum((+t.quota || 0) * Object.keys(ofActiveMonths(data, year)).length)} so far this leave year (months with entries only)` : +t.carry > 0 ? `carry forward up to ${ofNum(+t.carry)}` : "no carry forward"}</div></div>
             <IconBtn title={`Edit ${t.name}`} onClick={() => push({ t: "ltype", init: t })}><Pencil size={17} color={INK_DIM} /></IconBtn>
             <IconBtn title={`Delete ${t.name}`} onClick={() => delType(t)}><Trash2 size={17} color={CORAL} /></IconBtn>
           </OfRowCard>
@@ -4593,6 +4607,7 @@ function OfficeLeave({ data, onChange, onDepth, backRef }) {
   const [insMonth, setInsMonth] = useState(monthKey());
   const [yearId, setYearId] = useState(() => ofLeaveYear(data, ofKey(new Date())).id);
   const [repMode, setRepMode] = useState("month");
+  const [openMon, setOpenMon] = useState({});
   const [near, setNear] = useState(null);
   const [dismissed, setDismissed] = useState({});
   const busyRef = useRef(false), toastRef = useRef(null);
@@ -4635,7 +4650,7 @@ function OfficeLeave({ data, onChange, onDepth, backRef }) {
     else if (r.data) { commit(r.data); if (r.suggestHalf) setDlg({ t: "half", key: r.rec.date, worked: r.worked }); }
   };
   const tInfo = ofDayInfo(data, todayKey), rec = tInfo.rec;
-  const saveQuick = (st) => { const timed = st === "present" || st === "wfh"; const r = ofSaveManual(data, { date: todayKey, status: st, inT: timed && rec && rec.in ? ofHHMM(rec.in) : "", outT: timed && rec && rec.out ? ofHHMM(rec.out) : "", leaveType: null, note: rec ? rec.note || "" : "" }, new Date()); if (r.error) say(r.error); else commit(r.data); };
+  const saveQuick = (st) => { const timed = st === "present" || st === "wfh"; const r = ofSaveManual(data, { date: todayKey, status: st, inT: timed && rec && rec.in ? ofHHMM(rec.in) : "", outT: timed && rec && rec.out ? ofHHMM(rec.out) : "", leaveType: null, note: rec && rec.note ? rec.note : st === "holiday" ? ofHolName(data, todayKey) : "" }, new Date()); if (r.error) say(r.error); else commit(r.data); };
   const quick = (st) => {
     if (st === "leave" || st === "half") { push({ t: "apply", init: { from: todayKey, half: st === "half" } }); return; }
     const timed = st === "present" || st === "wfh";
@@ -4666,7 +4681,7 @@ function OfficeLeave({ data, onChange, onDepth, backRef }) {
     if (dlg.t === "resolve") { const r = ofRec(data, dlg.key); if (r && r.in && !r.out && !r.outMissing) dialog = <OfResolveDialog data={data} rec={r} onDone={(a, o) => resolve(dlg.key, a, o)} onLater={() => { setDismissed((d) => ({ ...d, ["stale-" + dlg.key]: true })); setDlg(null); }} />; }
     else if (dlg.t === "half") { const r = ofRec(data, dlg.key); if (r) dialog = <OfHalfDialog data={data} rec={r} worked={dlg.worked} todayKey={todayKey} onNo={() => setDlg(null)} onYes={(tid) => { const x = ofMarkHalf(data, dlg.key, tid, new Date()); if (x.data) commit(x.data); setDlg(null); }} />; }
     else if (dlg.t === "offday") dialog = <OfDialog title="Check in today?" onClose={() => setDlg(null)} actions={<><OfBtn label="Check in anyway" onClick={() => { setDlg(null); doIn(true); }} /><OfBtn label="Cancel" ghost onClick={() => setDlg(null)} /></>}>{dlg.status === "leave" ? "Today is marked as leave. Checking in will cancel the leave for today and return that day to your balance." : dlg.status === "holiday" ? `Today is a holiday${dlg.hol ? " (" + dlg.hol.name + ")" : ""}. Checking in records that you worked.` : "Today is a week off. Checking in records that you worked."}</OfDialog>;
-    else if (dlg.t === "neg") dialog = <OfDialog title="Leave balance will be negative" onClose={() => setDlg(null)} actions={<><OfBtn label="Apply anyway" tone={CORAL} onClick={() => { const y = dlg.yes; setDlg(null); y(); }} /><OfBtn label="Go back" ghost onClick={() => setDlg(null)} /></>}>{dlg.proj.map((p) => <div key={p.year.id}>{p.year.label}: {ofNum(p.before)} {"\u2192"} {ofNum(p.after)} days (short by {ofNum(-p.after)}).</div>)}<div style={{ marginTop: 6 }}>You can still go ahead, but the balance will show below zero.</div></OfDialog>;
+    else if (dlg.t === "neg") dialog = <OfDialog title="Leave exceeds available quota" onClose={() => setDlg(null)} actions={<><OfBtn label="Apply anyway" tone={CORAL} onClick={() => { const y = dlg.yes; setDlg(null); y(); }} /><OfBtn label="Go back" ghost onClick={() => setDlg(null)} /></>}>{dlg.proj.map((p) => <div key={p.year.id}>{p.year.label}: {ofNum(p.before)} {"\u2192"} {ofNum(p.after)} days (excess {ofNum(-p.after)}).</div>)}<div style={{ marginTop: 6 }}>You can still go ahead, but the extra days will be shown as excess leave.</div></OfDialog>;
     else if (dlg.t === "confirm") dialog = <OfDialog title={dlg.title} onClose={() => setDlg(null)} actions={<><OfBtn label={dlg.yesLabel || "Yes"} tone={CORAL} onClick={() => { const y = dlg.yes; setDlg(null); y(); }} /><OfBtn label="Cancel" ghost onClick={() => setDlg(null)} /></>}>{dlg.body}</OfDialog>;
   }
   const toastEl = toast ? <div role="status" style={{ position: "fixed", left: 16, right: 16, bottom: "calc(24px + env(safe-area-inset-bottom))", zIndex: 20100, display: "flex", justifyContent: "center", pointerEvents: "none" }}><div style={{ background: "#1C1C1E", color: "#fff", borderRadius: 14, padding: "10px 14px", fontSize: 14, fontWeight: 600, maxWidth: 360, boxShadow: "0 8px 30px rgba(0,0,0,.35)" }}>{toast}</div></div> : null;
@@ -4763,11 +4778,27 @@ function OfficeLeave({ data, onChange, onDepth, backRef }) {
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <span style={{ width: 10, height: 10, borderRadius: 5, background: b.type.color }} />
             <div style={{ flex: 1, fontSize: 15, fontWeight: 700, color: INK, minWidth: 0 }}>{b.type.name}</div>
-            <div style={{ fontSize: 22, fontWeight: 800, color: b.remaining < 0 ? CORAL : INK, fontFamily: disp }} data-testid={`rem-${b.type.id}`}>{ofNum(b.remaining)}<span style={{ fontSize: 12.5, fontWeight: 600, color: INK_FAINT }}> left</span></div>
+            <div style={{ fontSize: 22, fontWeight: 800, color: b.remaining < 0 ? CORAL : INK, fontFamily: disp }} data-testid={`rem-${b.type.id}`}>{ofNum(b.remaining < 0 ? -b.remaining : b.remaining)}<span style={{ fontSize: 12.5, fontWeight: 600, color: b.remaining < 0 ? CORAL : INK_FAINT }}>{b.remaining < 0 ? " excess" : " left"}</span></div>
           </div>
           <div style={{ height: 6, background: PANEL_2, borderRadius: 3, margin: "9px 0 7px", overflow: "hidden" }}><div style={{ width: `${pct}%`, height: "100%", background: b.remaining < 0 ? CORAL : b.type.color, borderRadius: 3 }} /></div>
           <div style={{ fontSize: 12.5, color: INK_DIM }}>Available {ofNum(b.available)}{b.carryIn > 0 ? ` (${ofNum(b.quota)} + ${ofNum(b.carryIn)} carried)` : ""} {"\u00b7"} Used {ofNum(b.taken)} {"\u00b7"} Planned {ofNum(b.planned)}</div>
-          {b.remaining < 0 ? <div style={{ fontSize: 12.5, color: CORAL, fontWeight: 700, marginTop: 4 }}>Balance is negative by {ofNum(-b.remaining)} day{b.remaining === -1 ? "" : "s"}.</div> : null}
+          {b.excess > 0 ? <div data-testid={`excess-${b.type.id}`} style={{ fontSize: 13, color: CORAL, fontWeight: 700, marginTop: 6, background: "rgba(255,59,48,0.12)", borderRadius: 10, padding: "6px 10px" }}>Excess leave: {ofNum(b.excess)} day{b.excess === 1 ? "" : "s"} beyond your available {ofNum(b.available)}{b.excessTaken > 0 && b.excessTaken !== b.excess ? ` (${ofNum(b.excessTaken)} already taken)` : ""}</div> : null}
+          {ofIsMonthly(b.type) ? (
+            <>
+              <button type="button" onClick={() => setOpenMon((o) => ({ ...o, [b.type.id]: !o[b.type.id] }))} style={{ background: "transparent", border: "none", color: BRASS, fontSize: 13, fontWeight: 700, padding: "8px 0 0", cursor: "pointer", fontFamily: "inherit" }}>{openMon[b.type.id] ? "Hide monthly details" : "Show monthly details"}</button>
+              {openMon[b.type.id] ? (
+                <div style={{ overflowX: "auto", marginTop: 4 }} data-testid={`months-${b.type.id}`}>
+                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5, color: INK_DIM }}>
+                    <thead><tr style={{ color: INK_FAINT }}>{["Month", "Eligible", "Leave", "Balance"].map((h, i) => <th key={h} style={{ textAlign: i ? "right" : "left", padding: "3px 3px", fontWeight: 700 }}>{h}</th>)}</tr></thead>
+                    <tbody>
+                      {ofMonthlyRows(data, b.type, yr, todayKey).filter((r) => r.active).map((r) => <tr key={r.ym} style={{ borderTop: `1px solid ${LINE}` }}><td style={{ padding: "4px 3px", color: INK }}>{OF_MON[+r.ym.slice(5) - 1]} {r.ym.slice(2, 4)}</td><td style={{ textAlign: "right", padding: "4px 3px" }}>{ofNum(r.elig)}</td><td style={{ textAlign: "right", padding: "4px 3px" }}>{ofNum(r.used)}</td><td style={{ textAlign: "right", padding: "4px 3px", fontWeight: 700, color: r.balance < 0 ? CORAL : INK }}>{r.balance < 0 ? `${ofNum(-r.balance)} excess` : ofNum(r.balance)}</td></tr>)}
+                    </tbody>
+                  </table>
+                  <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 4 }}>Quota is granted only for months that have entries. Balance is cumulative through the year.</div>
+                </div>
+              ) : null}
+            </>
+          ) : null}
         </Card>); })}
       <div style={{ margin: "12px 0 4px" }}><OfBtn label="Apply for leave" onClick={() => push({ t: "apply", init: {} })} /></div>
       <SectionLabel style={{ margin: "14px 4px 6px" }}>Upcoming leave</SectionLabel>
@@ -4780,6 +4811,7 @@ function OfficeLeave({ data, onChange, onDepth, backRef }) {
   const st = ofMonthStats(data, insMonth, todayKey), [iy, im] = insMonth.split("-").map(Number), nDays = new Date(iy, im, 0).getDate(), first = ofDow(`${insMonth}-01`);
   let workingInMonth = 0; for (let d = 1; d <= nDays; d++) if (ofDayInfo(data, `${insMonth}-${OF_P2(d)}`).auto === "working") workingInMonth++;
   const monthIndiaHols = INDIA_GOVT_HOLIDAYS.filter((h) => h.date.slice(0, 7) === insMonth);
+  const monthLeave = []; for (let d = 1; d <= nDays; d++) { const r = ofRec(data, `${insMonth}-${OF_P2(d)}`); if (r && (r.status === "leave" || r.status === "half")) monthLeave.push(r); }
   const cells = []; for (let i = 0; i < first; i++) cells.push(null); for (let d = 1; d <= nDays; d++) cells.push(`${insMonth}-${OF_P2(d)}`);
   const tile = (label, value, color) => <div style={{ background: PANEL_2, borderRadius: 14, padding: "9px 8px", textAlign: "center", minWidth: 0 }}><div style={{ fontSize: 17, fontWeight: 800, color: color || INK, fontFamily: disp, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{value}</div><div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 1 }}>{label}</div></div>;
   const rep = ofYearReport(data, yearId, todayKey);
@@ -4793,9 +4825,9 @@ function OfficeLeave({ data, onChange, onDepth, backRef }) {
       <Card style={{ padding: "10px 10px 8px", borderRadius: 18 }}>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 3, marginBottom: 4 }}>{["S", "M", "T", "W", "T", "F", "S"].map((d, i) => <div key={i} style={{ textAlign: "center", fontSize: 11.5, color: INK_FAINT, fontWeight: 700 }}>{d}</div>)}</div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 3 }}>
-          {cells.map((k, i) => { if (!k) return <div key={"e" + i} />; const info = ofDayInfo(data, k), m = info.status ? OF_STATUS[info.status] : null, unm = !m && k <= todayKey, r = info.rec, ih = ofIndiaHoliday(k); return (
-            <button key={k} type="button" data-day={k} onClick={() => push({ t: "entry", date: k })} aria-label={`${ofDayLabel(k)} ${m ? m.label : unm ? "not recorded" : ""}${ih ? " " + ih.name : ""}`} title={ih ? ih.name : undefined} data-india-holiday={ih ? "1" : undefined} style={{ position: "relative", height: 40, borderRadius: 10, border: k === todayKey ? `2px solid ${BRASS}` : ih && !m ? `1px solid ${hexA(OF_IN_HOL_COLOR, 0.55)}` : unm ? `1px dashed ${INK_FAINT}` : "1px solid transparent", background: m ? hexA(m.color, 0.2) : ih ? hexA(OF_IN_HOL_COLOR, 0.16) : "transparent", color: m ? m.color : INK, fontSize: 13.5, fontWeight: 700, cursor: "pointer", padding: 0, fontFamily: "inherit", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", lineHeight: 1.1 }}>
-              <span>{+k.slice(8)}</span>{m ? <span style={{ fontSize: 9, fontWeight: 700, opacity: 0.9 }}>{m.short}</span> : null}
+          {cells.map((k, i) => { if (!k) return <div key={"e" + i} />; const info = ofDayInfo(data, k), m = info.status ? OF_STATUS[info.status] : null, unm = !m && k <= todayKey, r = info.rec, ih = ofIndiaHoliday(k), lt = r && (r.status === "leave" || r.status === "half") && r.leaveType ? types.find((x) => x.id === r.leaveType) : null, lbl = lt ? (r.status === "half" ? "\u00bd" : "") + lt.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 3).toUpperCase() : m ? m.short : ""; return (
+            <button key={k} type="button" data-day={k} onClick={() => push({ t: "entry", date: k })} aria-label={`${ofDayLabel(k)} ${m ? m.label + (lt ? " " + lt.name : "") : unm ? "not recorded" : ""}${ih ? " " + ih.name : ""}`} title={ih ? ih.name : undefined} data-india-holiday={ih ? "1" : undefined} style={{ position: "relative", height: 40, borderRadius: 10, border: k === todayKey ? `2px solid ${BRASS}` : ih && !m ? `1px solid ${hexA(OF_IN_HOL_COLOR, 0.55)}` : unm ? `1px dashed ${INK_FAINT}` : "1px solid transparent", background: m ? hexA(m.color, 0.2) : ih ? hexA(OF_IN_HOL_COLOR, 0.16) : "transparent", color: m ? m.color : INK, fontSize: 13.5, fontWeight: 700, cursor: "pointer", padding: 0, fontFamily: "inherit", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", lineHeight: 1.1 }}>
+              <span>{+k.slice(8)}</span>{m ? <span style={{ fontSize: 9, fontWeight: 700, opacity: 0.9 }}>{lbl}</span> : null}
               {r && r.lateMin > 0 ? <span style={{ position: "absolute", top: 3, right: 4, width: 5, height: 5, borderRadius: 3, background: "#FF3B30" }} /> : null}
               {ih ? <span style={{ position: "absolute", top: 3, left: 4, width: 5, height: 5, borderRadius: 3, background: OF_IN_HOL_COLOR }} /> : null}
             </button>); })}
@@ -4803,6 +4835,17 @@ function OfficeLeave({ data, onChange, onDepth, backRef }) {
         <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 10px", marginTop: 8, padding: "0 2px" }}>{Object.keys(OF_STATUS).map((k) => <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11, color: INK_DIM }}><span style={{ width: 8, height: 8, borderRadius: 4, background: OF_STATUS[k].color }} />{OF_STATUS[k].label}</span>)}<span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11, color: INK_DIM }}><span style={{ width: 8, height: 8, borderRadius: 4, background: "#FF3B30" }} />Late</span><span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11, color: INK_DIM }}><span style={{ width: 8, height: 8, borderRadius: 4, background: OF_IN_HOL_COLOR }} />Indian holiday</span></div>
         {monthIndiaHols.length ? <div style={{ marginTop: 8, padding: "8px 2px 0", borderTop: `1px solid ${LINE}` }} data-testid="ins-india-holidays">{monthIndiaHols.map((h) => <div key={h.date} style={{ display: "flex", gap: 8, fontSize: 12.5, color: INK_DIM, padding: "2px 0" }}><span style={{ width: 84, flexShrink: 0, color: OF_IN_HOL_COLOR, fontWeight: 700 }}>{ofDayLabel(h.date)}</span><span style={{ minWidth: 0 }}>{h.name}</span></div>)}</div> : null}
       </Card>
+      {monthLeave.length ? (
+        <Card data-testid="ins-leave-list" style={{ padding: "2px 14px", borderRadius: 18, marginTop: 10 }}>
+          <div style={{ fontSize: 12.5, fontWeight: 700, color: INK_FAINT, padding: "8px 0 2px" }}>Leave in {ofMonthName(insMonth)}</div>
+          {monthLeave.map((r) => { const t = types.find((x) => x.id === r.leaveType); return (
+            <OfRowCard key={r.date} onClick={() => push({ t: "entry", date: r.date })}>
+              <span style={{ width: 10, height: 10, borderRadius: 5, background: t ? t.color : "#8E8E93", flexShrink: 0 }} />
+              <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 14.5, fontWeight: 600, color: INK }}>{ofDayLabel(r.date)}</div><div style={{ fontSize: 12.5, color: INK_FAINT }}>{t ? t.name : "No deduction"}{r.note ? ` \u00b7 ${r.note}` : ""}</div></div>
+              <div style={{ fontSize: 13.5, fontWeight: 700, color: INK }}>{r.status === "half" ? "0.5" : "1"} day</div>
+            </OfRowCard>); })}
+        </Card>
+      ) : null}
       <div style={{ fontSize: 13.5, color: INK_DIM, margin: "10px 4px 8px" }}>Attended <b style={{ color: INK }}>{ofNum(st.attended)}</b> of {workingInMonth} working days</div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }} data-testid="ins-tiles">
         {tile("Present", ofNum(st.present), "#34C759")}{tile("Work from home", ofNum(st.wfh), "#0A84FF")}{tile("Half days", ofNum(st.half), "#F59E0B")}
@@ -8073,8 +8116,15 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                       <div style={{ flex: "1 1 160px" }}>
                         <div style={{ fontSize: 13, color: INK_FAINT, marginBottom: 5 }}>Shop name</div>
-                        <TextField list="shop-name-suggestions" placeholder="e.g. Big Bazaar" value={shoppingForm.shopName} onChange={(e) => setShoppingForm((f) => ({ ...f, shopName: e.target.value }))} style={{ width: "100%", boxSizing: "border-box" }} />
-                        <datalist id="shop-name-suggestions">{savedShopNames.map((s) => <option key={s} value={s} />)}</datalist>
+                        <TextField placeholder="e.g. Big Bazaar" value={shoppingForm.shopName} onChange={(e) => setShoppingForm((f) => ({ ...f, shopName: e.target.value }))} style={{ width: "100%", boxSizing: "border-box" }} />
+                        {(() => {
+                          // Up to 5 shop-name suggestions from previously used shops, most frequently used first (ties: most recent).
+                          const q = (shoppingForm.shopName || "").trim().toLowerCase(), m = {};
+                          shoppingLists.forEach((l, i) => { const n = (l.shopName || "").trim(); if (!n) return; const k = n.toLowerCase(), t = Date.parse(l.createdAt || "") || i, e = m[k] || (m[k] = { name: n, c: 0, t: 0 }); e.c++; if (t >= e.t) { e.t = t; e.name = n; } });
+                          savedShopNames.forEach((n) => { const nm = String(n || "").trim(), k = nm.toLowerCase(); if (k && !m[k]) m[k] = { name: nm, c: 0, t: 0 }; });
+                          const sug = Object.values(m).filter((e) => !q || (e.name.toLowerCase().includes(q) && e.name.toLowerCase() !== q)).sort((a, b) => b.c - a.c || b.t - a.t || a.name.localeCompare(b.name)).slice(0, 5);
+                          return sug.length ? <div data-testid="shop-suggestions" style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>{sug.map((e) => <ChipButton key={e.name} label={e.name} active={false} onClick={() => setShoppingForm((f) => ({ ...f, shopName: e.name }))} />)}</div> : null;
+                        })()}
                       </div>
                       <div style={{ flex: "1 1 160px" }}>
                         <div style={{ fontSize: 13, color: INK_FAINT, marginBottom: 5 }}>Location</div>
