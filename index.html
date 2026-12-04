@@ -3041,7 +3041,29 @@ const INDIA_GOVT_HOLIDAYS = [
   { date: "2026-11-24", name: "Guru Nanak Jayanti" },
   { date: "2026-12-25", name: "Christmas Day" },
   { date: "2027-01-26", name: "Republic Day" },
+  // 2027 gazetted holidays, DoPT O.M. F.No.12/2/2023-JCA dated 16 July 2026 (Delhi / New Delhi offices).
+  // Id and Muharram dates may shift by a day with moon sighting.
+  { date: "2027-03-10", name: "Id-ul-Fitr" },
+  { date: "2027-03-23", name: "Holi" },
+  { date: "2027-03-26", name: "Good Friday" },
+  { date: "2027-04-15", name: "Ram Navami" },
+  { date: "2027-04-19", name: "Mahavir Jayanti" },
+  { date: "2027-05-17", name: "Id-ul-Zuha (Bakrid)" },
+  { date: "2027-05-20", name: "Buddha Purnima" },
+  { date: "2027-06-16", name: "Muharram" },
+  { date: "2027-08-15", name: "Independence Day / Id-e-Milad" },
+  { date: "2027-08-25", name: "Janmashtami" },
+  { date: "2027-10-02", name: "Gandhi Jayanti" },
+  { date: "2027-10-09", name: "Dussehra" },
+  { date: "2027-10-29", name: "Diwali" },
+  { date: "2027-11-14", name: "Guru Nanak Jayanti" },
+  { date: "2027-12-25", name: "Christmas Day" },
 ];
+// Display-only lookup used by the Insights calendar. Same list as Home's Upcoming Holidays.
+// It is never read by any leave, balance or attendance calculation.
+const INDIA_HOLIDAY_BY_DATE = INDIA_GOVT_HOLIDAYS.reduce((m, h) => { m[h.date] = h; return m; }, {});
+const ofIndiaHoliday = (key) => INDIA_HOLIDAY_BY_DATE[key] || null;
+const OF_IN_HOL_COLOR = "#FF9933";
 // Days-away label + urgency tier, used to style the countdown chip in the holidays popover.
 function daysUntil(dateStr) {
   const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -3991,7 +4013,7 @@ function ofNum(n) { n = Math.round(n * 10) / 10; return Number.isInteger(n) ? St
 
 const OF_DEFAULTS = () => ({
   v: 1,
-  settings: { workDays: [1, 2, 3, 4, 5], inTime: "09:30", outTime: "18:30", grace: 15, halfDayHours: 4, yearStart: 1, remindIn: true, remindOut: true, remindLead: 0, showOnHome: true, loc: { on: false, lat: null, lng: null, radius: 200 }, updatedAt: 0 },
+  settings: { workDays: [1, 2, 3, 4, 5], inTime: "09:30", outTime: "18:30", grace: 15, graceUnit: "min", halfDayHours: 4, yearStart: 1, remindIn: true, remindOut: true, remindLead: 0, showOnHome: true, loc: { on: false, lat: null, lng: null, radius: 200 }, updatedAt: 0 },
   leaveTypes: [
     { id: "cl", name: "Casual Leave", quota: 12, carry: 0, color: "#F59E0B", updatedAt: 0 },
     { id: "sl", name: "Sick Leave", quota: 12, carry: 0, color: "#EF4444", updatedAt: 0 },
@@ -4012,10 +4034,11 @@ function ofNormalize(raw) {
   if (ofMin(s.outTime) == null) s.outTime = d.settings.outTime;
   s.grace = Math.max(0, Number(s.grace) || 0); s.halfDayHours = Math.max(0, Number(s.halfDayHours) || 0); s.remindLead = Math.max(0, Number(s.remindLead) || 0);
   s.yearStart = Number(s.yearStart) === 4 ? 4 : 1;
+  s.graceUnit = s.graceUnit === "hr" ? "hr" : "min";
   const days = {}; if (raw.days && typeof raw.days === "object") Object.keys(raw.days).forEach((k) => { const r = raw.days[k]; if (ofValidKey(k) && r && typeof r === "object") days[k] = Object.assign({}, r, { date: k }); });
   return {
     v: 1, settings: s,
-    leaveTypes: Array.isArray(raw.leaveTypes) ? raw.leaveTypes.filter((t) => t && t.id).map((t) => Object.assign({ quota: 0, carry: 0, color: "#F59E0B", updatedAt: 0 }, t)) : d.leaveTypes,
+    leaveTypes: Array.isArray(raw.leaveTypes) ? raw.leaveTypes.filter((t) => t && t.id).map((t) => Object.assign({ quota: 0, carry: 0, color: "#F59E0B", updatedAt: 0 }, t, { period: t.period === "monthly" ? "monthly" : "yearly" })) : d.leaveTypes,
     carryIn: raw.carryIn && typeof raw.carryIn === "object" ? raw.carryIn : {},
     holidays: Array.isArray(raw.holidays) ? raw.holidays.filter((h) => h && h.id && ofValidKey(h.date)) : [],
     days,
@@ -4143,7 +4166,15 @@ function ofLeaveUsed(data, typeId, year, todayKey) {
   return { taken, planned };
 }
 const ofHasRecords = (data, year) => Object.keys(data.days).some((k) => !data.days[k].deleted && k >= year.start && k <= year.end);
+const ofIsMonthly = (t) => !!t && t.period === "monthly";
+// Months of a leave year that hold at least one real entry. Empty months are ignored for monthly leave.
+function ofActiveMonths(data, year) {
+  const set = {};
+  for (const k in data.days) { const r = data.days[k]; if (r && !r.deleted && k >= year.start && k <= year.end) set[k.slice(0, 7)] = 1; }
+  return set;
+}
 function ofCarryIn(data, typeId, yearId, todayKey, depth) {
+  if (ofIsMonthly(ofLive(data.leaveTypes).find((x) => x.id === typeId))) return 0;
   const man = data.carryIn && data.carryIn[yearId] && data.carryIn[yearId][typeId];
   if (man !== undefined && man !== null && man !== "") return Number(man) || 0;
   const t = ofLive(data.leaveTypes).find((x) => x.id === typeId);
@@ -4155,7 +4186,8 @@ function ofCarryIn(data, typeId, yearId, todayKey, depth) {
 }
 function ofBalances(data, key, todayKey) {
   const year = ofLeaveYear(data, key);
-  return ofLive(data.leaveTypes).map((t) => { const ci = ofCarryIn(data, t.id, year.id, todayKey), u = ofLeaveUsed(data, t.id, year, todayKey), avail = (+t.quota || 0) + ci; return { type: t, year, quota: +t.quota || 0, carryIn: ci, available: avail, taken: u.taken, planned: u.planned, remaining: avail - u.taken - u.planned }; });
+  const active = ofActiveMonths(data, year), nActive = Object.keys(active).length;
+  return ofLive(data.leaveTypes).map((t) => { const ci = ofCarryIn(data, t.id, year.id, todayKey), u = ofLeaveUsed(data, t.id, year, todayKey), q = ofIsMonthly(t) ? (+t.quota || 0) * nActive : (+t.quota || 0), avail = q + ci; return { type: t, year, quota: q, carryIn: ci, available: avail, taken: u.taken, planned: u.planned, remaining: avail - u.taken - u.planned }; });
 }
 // days to consume for a leave application over [from..to]
 function ofPlanLeave(data, from, to, half, skipOff) {
@@ -4175,7 +4207,9 @@ function ofPlanLeave(data, from, to, half, skipOff) {
 function ofProject(data, typeId, days, todayKey) {
   const sim = ofClone(data); days.forEach((d) => { delete sim.days[d.key]; });
   const by = {}; days.forEach((d) => { const y = ofLeaveYear(data, d.key); by[y.id] = by[y.id] || { year: y, use: 0 }; by[y.id].use += d.amount; });
-  return Object.keys(by).sort().map((id) => { const b = ofBalances(sim, by[id].year.start, todayKey).find((x) => x.type.id === typeId); const before = b ? b.remaining : 0; return { year: by[id].year, use: by[id].use, before, after: before - by[id].use }; });
+  return Object.keys(by).sort().map((id) => { const b = ofBalances(sim, by[id].year.start, todayKey).find((x) => x.type.id === typeId); let before = b ? b.remaining : 0;
+    if (b && ofIsMonthly(b.type)) { const act = ofActiveMonths(sim, by[id].year), extra = {}; days.forEach((d) => { if (d.key >= by[id].year.start && d.key <= by[id].year.end && !act[d.key.slice(0, 7)]) extra[d.key.slice(0, 7)] = 1; }); before += (+b.type.quota || 0) * Object.keys(extra).length; }
+    return { year: by[id].year, use: by[id].use, before, after: before - by[id].use }; });
 }
 function ofApplyLeave(data, o, now) {
   const nd = ofClone(data), t = new Date(now || Date.now()).getTime(), appId = o.appId || ofId("lv");
@@ -4392,19 +4426,20 @@ function OfApplyForm({ data, init, now, onBack, onApply }) {
 
 // ---- Leave type + holiday forms ----
 function OfTypeForm({ init, onBack, onSave }) {
-  const [f, setF] = useState(() => ({ id: init.id || null, name: init.name || "", quota: init.quota != null ? init.quota : 12, carry: init.carry != null ? init.carry : 0, color: init.color || OF_TYPE_COLORS[0] }));
+  const [f, setF] = useState(() => ({ id: init.id || null, name: init.name || "", quota: init.quota != null ? init.quota : 12, carry: init.carry != null ? init.carry : 0, color: init.color || OF_TYPE_COLORS[0], period: init.period === "monthly" ? "monthly" : "yearly" }));
   const set = (p) => setF((x) => ({ ...x, ...p }));
   return (
     <div className="fx-form" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <FormHeader onBack={onBack}>{f.id ? "Edit leave type" : "New leave type"}</FormHeader>
       <FL t="Name"><TextField value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder="e.g. Casual Leave" /></FL>
+      <FL t="Leave period"><SegmentedControl options={[{ id: "yearly", label: "Yearly" }, { id: "monthly", label: "Monthly" }]} value={f.period} onChange={(v) => set({ period: v })} variant="secondary" /></FL>
       <div style={{ display: "flex", gap: 10 }}>
-        <div style={{ flex: 1, minWidth: 0 }}><FL t="Days per year"><TextField type="number" inputMode="decimal" min="0" step="0.5" value={f.quota} onChange={(e) => set({ quota: e.target.value })} /></FL></div>
-        <div style={{ flex: 1, minWidth: 0 }}><FL t="Max carry forward"><TextField type="number" inputMode="decimal" min="0" step="0.5" value={f.carry} onChange={(e) => set({ carry: e.target.value })} /></FL></div>
+        <div style={{ flex: 1, minWidth: 0 }}><FL t={f.period === "monthly" ? "Days per month" : "Days per year"}><TextField type="number" inputMode="decimal" min="0" step="0.5" value={f.quota} onChange={(e) => set({ quota: e.target.value })} /></FL></div>
+        {f.period === "monthly" ? null : <div style={{ flex: 1, minWidth: 0 }}><FL t="Max carry forward"><TextField type="number" inputMode="decimal" min="0" step="0.5" value={f.carry} onChange={(e) => set({ carry: e.target.value })} /></FL></div>}
       </div>
-      <div style={{ fontSize: 12.5, color: INK_FAINT, marginTop: -4 }}>Carry forward 0 means unused days expire at the end of the leave year.</div>
+      <div style={{ fontSize: 12.5, color: INK_FAINT, marginTop: -4 }}>{f.period === "monthly" ? "Monthly leave is counted only for months that have attendance entries. Empty months are ignored." : "Carry forward 0 means unused days expire at the end of the leave year."}</div>
       <FL t="Colour"><div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>{OF_TYPE_COLORS.map((c) => <button key={c} type="button" aria-label={c} onClick={() => set({ color: c })} style={{ width: 32, height: 32, borderRadius: 16, background: c, border: f.color === c ? `3px solid ${INK}` : "3px solid transparent", cursor: "pointer" }} />)}</div></FL>
-      <FormBar saveLabel="Save" onSave={() => onSave({ ...f, name: f.name.trim(), quota: Math.max(0, Number(f.quota) || 0), carry: Math.max(0, Number(f.carry) || 0) })} onCancel={onBack} check={() => (f.name.trim() ? "" : "Enter a name for this leave type.")} />
+      <FormBar saveLabel="Save" onSave={() => onSave({ ...f, name: f.name.trim(), quota: Math.max(0, Number(f.quota) || 0), carry: f.period === "monthly" ? 0 : Math.max(0, Number(f.carry) || 0) })} onCancel={onBack} check={() => (f.name.trim() ? "" : "Enter a name for this leave type.")} />
     </div>
   );
 }
@@ -4451,7 +4486,8 @@ function OfSettings({ data, now, setSettings, commit, push, onBack, say, askConf
           <div style={{ flex: 1, minWidth: 0 }}><FL t="Check-out"><TimeInput value={s.outTime} onChange={(v) => v && setSettings({ outTime: v })} /></FL></div>
         </div>
         <div style={{ fontSize: 12.5, color: INK_FAINT, marginTop: 8 }}>{sh.overnight ? `Overnight shift detected: check-out is on the next day. Shift length ${ofDur(sh.lenMin)}.` : `Planned day length ${ofDur(sh.lenMin)}.`} These are only planned defaults. They never count as attendance until you check in.</div>
-        {row("Late grace period", "Minutes allowed after check-in time", <div style={{ width: 90 }}><TextField type="number" inputMode="numeric" min="0" value={s.grace} onChange={(e) => setSettings({ grace: e.target.value === "" ? "" : Math.max(0, Number(e.target.value)) })} /></div>)}
+        {row("Daily working hours", "Calculated from check-in and check-out", <div style={{ fontSize: 16, fontWeight: 800, color: INK, fontFamily: disp }} data-testid="office-daily-hours">{ofDur(sh.lenMin)}</div>)}
+        {row("Late grace period", `Time allowed after check-in time, in ${s.graceUnit === "hr" ? "hours" : "minutes"}`, <div style={{ display: "flex", gap: 6 }}><div style={{ width: 70 }}><TextField type="number" inputMode="decimal" min="0" step={s.graceUnit === "hr" ? "0.25" : "1"} value={s.grace === "" ? "" : (s.graceUnit === "hr" ? Math.round((Number(s.grace) / 60) * 100) / 100 : s.grace)} onChange={(e) => { const v = e.target.value; if (v === "") { setSettings({ grace: "" }); return; } const n = Math.max(0, Number(v) || 0); setSettings({ grace: Math.round(s.graceUnit === "hr" ? n * 60 : n) }); }} /></div><div style={{ width: 84 }}><Select value={s.graceUnit === "hr" ? "hr" : "min"} onChange={(e) => setSettings({ graceUnit: e.target.value === "hr" ? "hr" : "min" })} aria-label="Grace period unit"><option value="min">Minutes</option><option value="hr">Hours</option></Select></div></div>)}
         {row("Half-day hours", "Worked less than this? You are asked about a half day", <div style={{ width: 90 }}><TextField type="number" inputMode="decimal" min="0" step="0.5" value={s.halfDayHours} onChange={(e) => setSettings({ halfDayHours: e.target.value === "" ? "" : Math.max(0, Number(e.target.value)) })} /></div>)}
       </Card>
       <SectionLabel style={{ marginTop: 10 }}>Leave year</SectionLabel>
@@ -4459,24 +4495,24 @@ function OfSettings({ data, now, setSettings, commit, push, onBack, say, askConf
         <SegmentedControl options={[{ id: "1", label: "Jan \u2013 Dec" }, { id: "4", label: "Apr \u2013 Mar" }]} value={String(s.yearStart)} onChange={(v) => setSettings({ yearStart: Number(v) })} />
         <div style={{ fontSize: 12.5, color: INK_FAINT, marginTop: 8 }}>Current leave year: {year.range}.</div>
       </Card>
-      <SectionLabel style={{ marginTop: 10 }}>Leave types and yearly quota</SectionLabel>
+      <SectionLabel style={{ marginTop: 10 }}>Leave types and quota</SectionLabel>
       <Card style={{ padding: "4px 14px 8px", borderRadius: 18 }}>
         {types.length === 0 ? <div style={{ padding: "12px 0", fontSize: 14, color: INK_DIM }}>No leave types yet.</div> : null}
         {types.map((t) => (
           <OfRowCard key={t.id}>
             <span style={{ width: 10, height: 10, borderRadius: 5, background: t.color, flexShrink: 0 }} />
-            <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 15, fontWeight: 600, color: INK }}>{t.name}</div><div style={{ fontSize: 12.5, color: INK_FAINT }}>{ofNum(+t.quota || 0)} days / year {"\u00b7"} {+t.carry > 0 ? `carry forward up to ${ofNum(+t.carry)}` : "no carry forward"}</div></div>
+            <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 15, fontWeight: 600, color: INK }}>{t.name}</div><div style={{ fontSize: 12.5, color: INK_FAINT }}>{ofNum(+t.quota || 0)} days / {ofIsMonthly(t) ? "month" : "year"} {"\u00b7"} {ofIsMonthly(t) ? "months with no entries are ignored" : +t.carry > 0 ? `carry forward up to ${ofNum(+t.carry)}` : "no carry forward"}</div></div>
             <IconBtn title={`Edit ${t.name}`} onClick={() => push({ t: "ltype", init: t })}><Pencil size={17} color={INK_DIM} /></IconBtn>
             <IconBtn title={`Delete ${t.name}`} onClick={() => delType(t)}><Trash2 size={17} color={CORAL} /></IconBtn>
           </OfRowCard>
         ))}
         <button type="button" onClick={() => push({ t: "ltype", init: { id: null } })} style={{ display: "flex", alignItems: "center", gap: 6, background: "transparent", border: "none", color: BRASS, fontSize: 15, fontWeight: 700, padding: "10px 0 2px", cursor: "pointer", fontFamily: "inherit" }}><Plus size={16} /> Add leave type</button>
       </Card>
-      {types.length ? (
+      {types.filter((t) => !ofIsMonthly(t)).length ? (
         <>
           <SectionLabel style={{ marginTop: 10 }}>Carried in to {year.label}</SectionLabel>
           <Card style={{ padding: "6px 14px 10px", borderRadius: 18 }}>
-            {types.map((t) => { const man = data.carryIn[year.id] && data.carryIn[year.id][t.id]; return row(t.name, `Automatic: ${ofNum(autoCarry(t.id))} day${autoCarry(t.id) === 1 ? "" : "s"}`, <div style={{ width: 90 }}><TextField type="number" inputMode="decimal" min="0" step="0.5" placeholder="Auto" value={man === undefined ? "" : man} onChange={(e) => setCarry(t.id, e.target.value)} /></div>); })}
+            {types.filter((t) => !ofIsMonthly(t)).map((t) => { const man = data.carryIn[year.id] && data.carryIn[year.id][t.id]; return row(t.name, `Automatic: ${ofNum(autoCarry(t.id))} day${autoCarry(t.id) === 1 ? "" : "s"}`, <div style={{ width: 90 }}><TextField type="number" inputMode="decimal" min="0" step="0.5" placeholder="Auto" value={man === undefined ? "" : man} onChange={(e) => setCarry(t.id, e.target.value)} /></div>); })}
             <div style={{ fontSize: 12.5, color: INK_FAINT, marginTop: 4 }}>Leave a box empty to carry forward automatically from last year (up to each type's limit). Type a number to set the opening balance yourself.</div>
           </Card>
         </>
@@ -4619,7 +4655,7 @@ function OfficeLeave({ data, onChange, onDepth, backRef }) {
     else if (top.t === "apply") sheet = <OfApplyForm data={data} init={top.init || {}} now={now} onBack={pop}
       onApply={(o, negList) => { const go = () => { const r = ofApplyLeave(data, o, new Date()); commit(r.data); pop(); setTab("leave"); say("Leave applied."); }; if (negList) setDlg({ t: "neg", proj: negList, yes: go }); else go(); }} />;
     else if (top.t === "settings") sheet = <OfSettings data={data} now={now} setSettings={setSettings} commit={commit} push={push} onBack={pop} say={say} askConfirm={askConfirm} />;
-    else if (top.t === "ltype") sheet = <OfTypeForm init={top.init || {}} onBack={pop} onSave={(f) => { const id = f.id || ofId("lt"), t = { id, name: f.name, quota: f.quota, carry: f.carry, color: f.color, updatedAt: Date.now() }; commit({ ...data, leaveTypes: f.id ? data.leaveTypes.map((x) => (x.id === f.id ? { ...x, ...t } : x)) : data.leaveTypes.concat([t]), settings: { ...s, updatedAt: Date.now() } }); pop(); }} />;
+    else if (top.t === "ltype") sheet = <OfTypeForm init={top.init || {}} onBack={pop} onSave={(f) => { const id = f.id || ofId("lt"), t = { id, name: f.name, quota: f.quota, carry: f.carry, color: f.color, period: f.period === "monthly" ? "monthly" : "yearly", updatedAt: Date.now() }; commit({ ...data, leaveTypes: f.id ? data.leaveTypes.map((x) => (x.id === f.id ? { ...x, ...t } : x)) : data.leaveTypes.concat([t]), settings: { ...s, updatedAt: Date.now() } }); pop(); }} />;
     else if (top.t === "holiday") sheet = <OfHolidayForm init={top.init || {}} onBack={pop} existing={(f) => ofLive(data.holidays).some((h) => h.id !== f.id && h.date === f.date && h.name.toLowerCase() === f.name.trim().toLowerCase())}
       onSave={(f) => { const id = f.id || ofId("hol"), h = { id, date: f.date, name: f.name, updatedAt: Date.now() }; commit({ ...data, holidays: f.id ? data.holidays.map((x) => (x.id === f.id ? h : x)) : data.holidays.concat([h]) }); pop(); }} />;
   }
@@ -4743,6 +4779,7 @@ function OfficeLeave({ data, onChange, onDepth, backRef }) {
   // ---- Insights ----
   const st = ofMonthStats(data, insMonth, todayKey), [iy, im] = insMonth.split("-").map(Number), nDays = new Date(iy, im, 0).getDate(), first = ofDow(`${insMonth}-01`);
   let workingInMonth = 0; for (let d = 1; d <= nDays; d++) if (ofDayInfo(data, `${insMonth}-${OF_P2(d)}`).auto === "working") workingInMonth++;
+  const monthIndiaHols = INDIA_GOVT_HOLIDAYS.filter((h) => h.date.slice(0, 7) === insMonth);
   const cells = []; for (let i = 0; i < first; i++) cells.push(null); for (let d = 1; d <= nDays; d++) cells.push(`${insMonth}-${OF_P2(d)}`);
   const tile = (label, value, color) => <div style={{ background: PANEL_2, borderRadius: 14, padding: "9px 8px", textAlign: "center", minWidth: 0 }}><div style={{ fontSize: 17, fontWeight: 800, color: color || INK, fontFamily: disp, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{value}</div><div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 1 }}>{label}</div></div>;
   const rep = ofYearReport(data, yearId, todayKey);
@@ -4756,13 +4793,15 @@ function OfficeLeave({ data, onChange, onDepth, backRef }) {
       <Card style={{ padding: "10px 10px 8px", borderRadius: 18 }}>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 3, marginBottom: 4 }}>{["S", "M", "T", "W", "T", "F", "S"].map((d, i) => <div key={i} style={{ textAlign: "center", fontSize: 11.5, color: INK_FAINT, fontWeight: 700 }}>{d}</div>)}</div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 3 }}>
-          {cells.map((k, i) => { if (!k) return <div key={"e" + i} />; const info = ofDayInfo(data, k), m = info.status ? OF_STATUS[info.status] : null, unm = !m && k <= todayKey, r = info.rec; return (
-            <button key={k} type="button" data-day={k} onClick={() => push({ t: "entry", date: k })} aria-label={`${ofDayLabel(k)} ${m ? m.label : unm ? "not recorded" : ""}`} style={{ position: "relative", height: 40, borderRadius: 10, border: k === todayKey ? `2px solid ${BRASS}` : unm ? `1px dashed ${INK_FAINT}` : "1px solid transparent", background: m ? hexA(m.color, 0.2) : "transparent", color: m ? m.color : INK, fontSize: 13.5, fontWeight: 700, cursor: "pointer", padding: 0, fontFamily: "inherit", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", lineHeight: 1.1 }}>
+          {cells.map((k, i) => { if (!k) return <div key={"e" + i} />; const info = ofDayInfo(data, k), m = info.status ? OF_STATUS[info.status] : null, unm = !m && k <= todayKey, r = info.rec, ih = ofIndiaHoliday(k); return (
+            <button key={k} type="button" data-day={k} onClick={() => push({ t: "entry", date: k })} aria-label={`${ofDayLabel(k)} ${m ? m.label : unm ? "not recorded" : ""}${ih ? " " + ih.name : ""}`} title={ih ? ih.name : undefined} data-india-holiday={ih ? "1" : undefined} style={{ position: "relative", height: 40, borderRadius: 10, border: k === todayKey ? `2px solid ${BRASS}` : ih && !m ? `1px solid ${hexA(OF_IN_HOL_COLOR, 0.55)}` : unm ? `1px dashed ${INK_FAINT}` : "1px solid transparent", background: m ? hexA(m.color, 0.2) : ih ? hexA(OF_IN_HOL_COLOR, 0.16) : "transparent", color: m ? m.color : INK, fontSize: 13.5, fontWeight: 700, cursor: "pointer", padding: 0, fontFamily: "inherit", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", lineHeight: 1.1 }}>
               <span>{+k.slice(8)}</span>{m ? <span style={{ fontSize: 9, fontWeight: 700, opacity: 0.9 }}>{m.short}</span> : null}
               {r && r.lateMin > 0 ? <span style={{ position: "absolute", top: 3, right: 4, width: 5, height: 5, borderRadius: 3, background: "#FF3B30" }} /> : null}
+              {ih ? <span style={{ position: "absolute", top: 3, left: 4, width: 5, height: 5, borderRadius: 3, background: OF_IN_HOL_COLOR }} /> : null}
             </button>); })}
         </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 10px", marginTop: 8, padding: "0 2px" }}>{Object.keys(OF_STATUS).map((k) => <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11, color: INK_DIM }}><span style={{ width: 8, height: 8, borderRadius: 4, background: OF_STATUS[k].color }} />{OF_STATUS[k].label}</span>)}<span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11, color: INK_DIM }}><span style={{ width: 8, height: 8, borderRadius: 4, background: "#FF3B30" }} />Late</span></div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 10px", marginTop: 8, padding: "0 2px" }}>{Object.keys(OF_STATUS).map((k) => <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11, color: INK_DIM }}><span style={{ width: 8, height: 8, borderRadius: 4, background: OF_STATUS[k].color }} />{OF_STATUS[k].label}</span>)}<span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11, color: INK_DIM }}><span style={{ width: 8, height: 8, borderRadius: 4, background: "#FF3B30" }} />Late</span><span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11, color: INK_DIM }}><span style={{ width: 8, height: 8, borderRadius: 4, background: OF_IN_HOL_COLOR }} />Indian holiday</span></div>
+        {monthIndiaHols.length ? <div style={{ marginTop: 8, padding: "8px 2px 0", borderTop: `1px solid ${LINE}` }} data-testid="ins-india-holidays">{monthIndiaHols.map((h) => <div key={h.date} style={{ display: "flex", gap: 8, fontSize: 12.5, color: INK_DIM, padding: "2px 0" }}><span style={{ width: 84, flexShrink: 0, color: OF_IN_HOL_COLOR, fontWeight: 700 }}>{ofDayLabel(h.date)}</span><span style={{ minWidth: 0 }}>{h.name}</span></div>)}</div> : null}
       </Card>
       <div style={{ fontSize: 13.5, color: INK_DIM, margin: "10px 4px 8px" }}>Attended <b style={{ color: INK }}>{ofNum(st.attended)}</b> of {workingInMonth} working days</div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }} data-testid="ins-tiles">
