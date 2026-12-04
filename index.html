@@ -1340,7 +1340,7 @@ function HomeSlides({ stats, focus }) {
   const slideStyle = { flex: "0 0 100%", scrollSnapAlign: "start", boxSizing: "border-box", display: "flex" };
   const shell = { width: "100%", boxSizing: "border-box", background: PANEL, border: `1px solid ${LINE}`, borderRadius: 20, padding: "12px 14px", boxShadow: CARD_SHADOW };
   return (
-    <div style={{ marginBottom: 12 }}>
+    <div style={{ marginBottom: 16 }}>
       <div ref={ref} className="homeSlides" onScroll={(e) => { const el = e.currentTarget; const i = Math.round(el.scrollLeft / Math.max(1, el.clientWidth)); if (i !== idx) setIdx(i); }} style={{ display: "flex", alignItems: "stretch", overflowX: "auto", scrollSnapType: "x mandatory", WebkitOverflowScrolling: "touch" }}>
         {pages.map((p) => {
           if (p === "focus") return (
@@ -1369,9 +1369,9 @@ function HomeSlides({ stats, focus }) {
                 {cards.map((sl) => {
                   const SIcon = sl.icon; const val = String(sl.value == null ? "" : sl.value);
                   return (
-                    <button key={sl.key} onClick={sl.onClick || undefined} style={{ minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center", gap: 3, background: PANEL, border: "none", borderRadius: 20, padding: "12px 4px 11px", cursor: sl.onClick ? "pointer" : "default", fontFamily: "inherit", boxShadow: CARD_SHADOW, color: INK }}>
-                      <div style={{ width: 36, height: 36, borderRadius: 11, background: sl.fg, display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 3 }}><SIcon size={18} color="#fff" strokeWidth={2.2} /></div>
-                      <div style={{ fontSize: 11.5, fontWeight: 600, color: INK_DIM, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sl.label}</div>
+                    <button key={sl.key} onClick={sl.onClick || undefined} style={{ minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center", gap: 3, background: PANEL, border: `1px solid ${LINE}`, borderRadius: 22, padding: "14px 4px 12px", cursor: sl.onClick ? "pointer" : "default", fontFamily: "inherit", boxShadow: CARD_SHADOW, color: INK }}>
+                      <div style={{ width: 38, height: 38, borderRadius: 13, background: hexA(sl.fg, 0.14), display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }}><SIcon size={19} color={sl.fg} strokeWidth={2.2} /></div>
+                      <div style={{ fontSize: 11.5, fontWeight: 650, color: INK_DIM, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sl.label}</div>
                       <div style={{ fontSize: val.length > 7 ? 13 : val.length > 5 ? 16 : 20, fontFamily: mono, fontWeight: 800, color: sl.fg, lineHeight: 1.15, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{val}</div>
                       <div style={{ fontSize: 10, color: INK_FAINT, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sl.sub}</div>
                     </button>
@@ -2278,7 +2278,7 @@ function Tree3DView({ info, onClose }) {
     </div>
   );
 }
-// Compact "Today" banner: tree + today's progress + level, in one slim card.
+// Level card: level, title and XP progress (the XP/level state is computed here and persisted as before).
 function ProgressXPCard({ pct, done, total, dailyLogs, dailyItems, today, onOpenTree }) {
   const [ts, setTs] = useState(() => {
     let s = readPersistedSync("treeState", null);
@@ -2300,47 +2300,31 @@ function ProgressXPCard({ pct, done, total, dailyLogs, dailyItems, today, onOpen
   useEffect(() => {
     if (calc.raw > (ts.maxXp || 0)) { const n = { ...ts, maxXp: calc.raw }; setTs(n); try { window.storage.set("treeState", JSON.stringify(n), false).catch(() => {}); } catch (e) {} }
   }, [calc.raw]); // eslint-disable-line react-hooks/exhaustive-deps
-  const xp = xpInfo(calc.total), v = calc.vitality;
-  const g = Math.min(10, xp.level - 1 + xp.pct / 100);
-  const vLabel = v >= 0.85 ? "Thriving" : v >= 0.6 ? "Fresh" : v >= 0.4 ? "Thirsty" : "Wilting";
-  const msg = total === 0 ? "Add an activity to get started" : pct >= 100 ? "Perfect day, amazing!" : pct >= 75 ? "Almost there, finish strong!" : pct >= 40 ? "Good going, keep it up!" : pct > 0 ? "Nice start, keep it up!" : "Let's get the first one done";
+  const xp = xpInfo(calc.total);
   const todayXp = calc.validToday * XP_PER_TASK;
   return (
-    <Card style={{ marginBottom: 12, padding: 0, overflow: "hidden", borderRadius: 20 }}>
-      <style>{`@keyframes ltTreeSway{0%,100%{transform:rotate(-1deg)}50%{transform:rotate(1.2deg)}}@keyframes ltTreeGlow{0%,100%{opacity:.8}50%{opacity:1}}.lt-tree-sway{animation:ltTreeSway 6s ease-in-out infinite}.lt-tree-glow{animation:ltTreeGlow 4s ease-in-out infinite}@media (prefers-reduced-motion: reduce){.lt-tree-sway,.lt-tree-glow{animation:none}}`}</style>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px 8px 10px" }}>
-        <div role="button" aria-label="Open your life tree in full screen" onClick={() => onOpenTree && onOpenTree({ g, v, level: xp.level, title: xp.title, stage: treeStage(g), toNext: xp.toNext, pct: xp.pct, xp: xp.xp, next: xp.next })} style={{ position: "relative", cursor: "pointer", width: 96, height: 90, flexShrink: 0, borderRadius: 16, background: `linear-gradient(180deg, ${hexA(TEAL, 0.14)} 0%, ${hexA(TEAL, 0.03)} 100%)`, overflow: "hidden" }}>
-          <div style={{ position: "absolute", inset: "2px 0 8px" }}><TreeGL g={g} v={v} mini /></div>
-          <span style={{ position: "absolute", left: 5, right: 5, bottom: 3, textAlign: "center", fontSize: 9, fontWeight: 750, letterSpacing: ".03em", color: v >= 0.6 ? TEAL : CORAL, whiteSpace: "nowrap" }}>{vLabel} · {Math.round(v * 100)}%</span>
+    <div style={{ position: "relative", overflow: "hidden", marginBottom: 14, borderRadius: 24, padding: "16px 16px 14px", color: "#FFFFFF", background: "linear-gradient(135deg, #2F6BEA 0%, #1E4FCB 45%, #0B1B4A 100%)", boxShadow: "0 12px 26px rgba(30,79,203,0.26)" }}>
+      <div style={{ position: "absolute", right: -34, top: -42, width: 150, height: 150, borderRadius: "50%", background: "rgba(255,255,255,0.09)", pointerEvents: "none" }} />
+      <div style={{ position: "absolute", right: 36, bottom: -56, width: 110, height: 110, borderRadius: "50%", background: "rgba(255,255,255,0.06)", pointerEvents: "none" }} />
+      <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 14 }}>
+        <div style={{ flexShrink: 0, width: 60, height: 60, borderRadius: 20, background: "rgba(255,255,255,0.16)", border: "1px solid rgba(255,255,255,0.28)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", lineHeight: 1 }}>
+          <span style={{ fontSize: 9.5, fontWeight: 800, letterSpacing: ".12em", opacity: 0.8 }}>LEVEL</span>
+          <span style={{ fontSize: 26, fontWeight: 800, marginTop: 3, fontFamily: mono }}>{xp.level}</span>
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
-            <span style={{ fontSize: 10.5, fontWeight: 750, letterSpacing: ".08em", textTransform: "uppercase", color: INK_FAINT }}>Today's Progress</span>
-            <span style={{ fontSize: 12.5, fontFamily: mono, fontWeight: 800, color: INK }}><span style={{ color: TEAL }}>{done}</span>/{total}</span>
-          </div>
-          <div style={{ display: "flex", gap: 3, marginTop: 5 }}>
-            {total > 0 && total <= 12
-              ? Array.from({ length: total }).map((_, i) => <span key={i} style={{ flex: 1, height: 5, borderRadius: 3, background: i < done ? TEAL : hexA(TEAL, 0.18) }} />)
-              : <span style={{ flex: 1, height: 5, borderRadius: 3, background: hexA(TEAL, 0.18), overflow: "hidden" }}><span style={{ display: "block", width: `${pct}%`, height: "100%", background: TEAL, borderRadius: 3, transition: "width .5s ease" }} /></span>}
-          </div>
-          <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, marginTop: 9 }}>
-            <span style={{ fontSize: 15, fontWeight: 800, color: INK, letterSpacing: "-.01em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Lvl {xp.level} <span style={{ fontWeight: 650, color: INK_DIM }}>· {xp.title}</span></span>
-            <span style={{ fontSize: 11, fontFamily: mono, fontWeight: 700, color: INK_DIM, whiteSpace: "nowrap" }}>{xp.xp}<span style={{ color: INK_FAINT }}>/{xp.next}</span></span>
-          </div>
-          <div style={{ height: 5, borderRadius: 3, background: hexA(BRASS, 0.16), marginTop: 4, overflow: "hidden" }}>
-            <div style={{ width: `${xp.pct}%`, height: "100%", borderRadius: 3, background: `linear-gradient(90deg, ${BRASS}, #5B8DF0)`, transition: "width .6s ease" }} />
-          </div>
-          <div style={{ marginTop: 4, fontSize: 10.5, color: INK_FAINT, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{treeStage(g)} · {xp.toNext} XP to level {xp.level + 1}</div>
+          <div style={{ fontSize: 19, fontWeight: 800, letterSpacing: "-0.02em", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{xp.title}</div>
+          <div style={{ fontSize: 12.5, opacity: 0.82, marginTop: 3 }}>{xp.toNext} XP to level {xp.level + 1}</div>
         </div>
+        <span style={{ flexShrink: 0, fontSize: 12, fontWeight: 800, borderRadius: 980, padding: "5px 11px", background: todayXp > 0 ? "rgba(255,255,255,0.95)" : "rgba(255,255,255,0.16)", color: todayXp > 0 ? "#1E4FCB" : "rgba(255,255,255,0.85)", whiteSpace: "nowrap" }}>+{todayXp} XP</span>
       </div>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "7px 14px", borderTop: `1px solid ${LINE}`, background: hexA(BRASS, 0.04) }}>
-        <span style={{ fontSize: 11.5, fontWeight: 700, color: BRASS, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{v < 0.6 && pct === 0 ? "Log a task on time to revive your tree" : msg}</span>
-        <span style={{ display: "flex", gap: 6, flexShrink: 0 }}>
-          {calc.invalidToday > 0 && <span title={`Completed outside its scheduled window (${TREE_EARLY_MIN} min early to ${TREE_LATE_MIN} min late): no XP`} style={{ fontSize: 10.5, fontWeight: 750, color: CORAL, background: hexA(CORAL, 0.12), borderRadius: 980, padding: "2px 8px", whiteSpace: "nowrap" }}>{calc.invalidToday} off-schedule</span>}
-          <span style={{ fontSize: 10.5, fontWeight: 800, color: todayXp > 0 ? TEAL : INK_FAINT, background: todayXp > 0 ? hexA(TEAL, 0.13) : hexA(INK_FAINT, 0.1), borderRadius: 980, padding: "2px 9px", whiteSpace: "nowrap" }}>+{todayXp} XP</span>
-        </span>
+      <div style={{ position: "relative", height: 8, borderRadius: 4, background: "rgba(255,255,255,0.2)", marginTop: 14, overflow: "hidden" }}>
+        <div style={{ width: `${xp.pct}%`, height: "100%", borderRadius: 4, background: "linear-gradient(90deg, #FFFFFF, #BFD4FF)", transition: "width .6s ease" }} />
       </div>
-    </Card>
+      <div style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 8 }}>
+        <span style={{ fontSize: 11.5, fontFamily: mono, fontWeight: 700, opacity: 0.9 }}>{xp.xp} / {xp.next} XP</span>
+        {calc.invalidToday > 0 && <span title={`Completed outside its scheduled window (${TREE_EARLY_MIN} min early to ${TREE_LATE_MIN} min late): no XP`} style={{ fontSize: 10.5, fontWeight: 750, color: "#FFD1CC", background: "rgba(255,90,70,0.28)", borderRadius: 980, padding: "2px 9px", whiteSpace: "nowrap" }}>{calc.invalidToday} off-schedule</span>}
+      </div>
+    </div>
   );
 }
 // Per-reminder choice shown next to a time input: a quiet notification, or a loud alarm that opens full screen when tapped.
@@ -3650,9 +3634,9 @@ function AreaBarRow({ icon: Icon, accent, label, pct, isLast }) {
 // badge (count pill or % ring) + chevron. Shared by the Home page's attention list.
 function AttentionRow({ icon: Icon, accent, title, subtitle, badge, onClick, isLast }) {
   return (
-    <button onClick={onClick} style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 0", background: "transparent", border: "none", borderBottom: isLast ? "none" : `1px solid ${LINE}`, cursor: "pointer", textAlign: "left", width: "100%", fontFamily: "inherit" }}>
-      <div style={{ flexShrink: 0, width: 36, height: 36, borderRadius: 11, background: accent, display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <Icon size={18} color="#fff" strokeWidth={2.2} />
+    <button onClick={onClick} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", background: "transparent", border: "none", borderBottom: isLast ? "none" : `1px solid ${LINE}`, cursor: "pointer", textAlign: "left", width: "100%", fontFamily: "inherit" }}>
+      <div style={{ flexShrink: 0, width: 40, height: 40, borderRadius: 13, background: hexA(accent, 0.14), display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <Icon size={19} color={accent} strokeWidth={2.2} />
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 15, fontWeight: 650, color: INK, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</div>
@@ -3665,12 +3649,12 @@ function AttentionRow({ icon: Icon, accent, title, subtitle, badge, onClick, isL
 }
 function HomeSectionHead({ icon: Icon, label, count, action, onAction }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 7, margin: "0 6px 7px" }}>
-      <Icon size={14} color={BRASS} strokeWidth={2.3} />
-      <span style={{ fontSize: 11.5, fontWeight: 800, letterSpacing: ".07em", textTransform: "uppercase", color: INK_FAINT }}>{label}</span>
-      {count > 0 && <span style={{ fontSize: 10.5, fontWeight: 800, color: BRASS, background: hexA(BRASS, 0.12), borderRadius: 99, padding: "1px 7px" }}>{count}</span>}
+    <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "2px 4px 10px" }}>
+      <span style={{ width: 26, height: 26, borderRadius: 9, background: hexA(BRASS, 0.12), display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Icon size={14} color={BRASS} strokeWidth={2.3} /></span>
+      <span style={{ fontSize: 15.5, fontWeight: 800, letterSpacing: "-0.01em", color: INK }}>{label}</span>
+      {count > 0 && <span style={{ fontSize: 11, fontWeight: 800, color: BRASS, background: hexA(BRASS, 0.12), borderRadius: 99, padding: "1px 8px" }}>{count}</span>}
       <span style={{ flex: 1 }} />
-      {action && <button onClick={onAction} style={{ background: "transparent", border: "none", padding: 0, fontSize: 12.5, fontWeight: 700, color: BRASS, cursor: "pointer" }}>{action}</button>}
+      {action && <button onClick={onAction} style={{ background: "transparent", border: "none", padding: 0, fontSize: 12.5, fontWeight: 700, color: BRASS, cursor: "pointer", fontFamily: "inherit" }}>{action}</button>}
     </div>
   );
 }
@@ -8736,7 +8720,7 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
         ];
         return <div key="dashboard-page" className="page-smooth-enter" style={{ padding: "6px 16px 16px", flex: 1, width: "100%" }}>
           <div className="notificationStickyBar">
-            <div style={{ position: "relative", overflow: "hidden", borderRadius: 20, marginBottom: 12, padding: "12px 14px 11px", background: welcomeRibbonGradient(now, darkMode), transition: "background 2.5s ease", border: "none", boxShadow: darkMode ? "0 8px 18px rgba(0,0,0,0.30)" : "0 6px 14px rgba(15,23,42,0.08)" }}>
+            <div style={{ position: "relative", overflow: "hidden", borderRadius: 24, marginBottom: 14, padding: "16px 18px 15px", background: welcomeRibbonGradient(now, darkMode), transition: "background 2.5s ease", border: "none", boxShadow: darkMode ? "0 8px 18px rgba(0,0,0,0.30)" : "0 6px 14px rgba(15,23,42,0.08)" }}>
               {/* Atmosphere layer: realistic soft-lit sky that cross-fades between sun / cloud /
                   moon / star elements as ribbonAtmosphereFor(now) changes through the day, instead
                   of the old flat sun-and-hills illustration. */}
@@ -8780,10 +8764,10 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
 
               <div style={{ position: "relative" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <div style={{ flexShrink: 0, width: 29, height: 29, borderRadius: 9, background: darkMode ? "rgba(255,255,255,0.10)" : "rgba(255,255,255,0.55)", backdropFilter: "blur(6px)", WebkitBackdropFilter: "blur(6px)", display: "flex", alignItems: "center", justifyContent: "center", border: `1px solid ${darkMode ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.75)"}`, boxShadow: "0 3px 8px rgba(0,0,0,0.08)" }}>
-                    <GreetingIcon size={15} color={darkMode ? "#FFD9A0" : "#B9741E"} strokeWidth={2.1} />
+                  <div style={{ flexShrink: 0, width: 34, height: 34, borderRadius: 11, background: darkMode ? "rgba(255,255,255,0.10)" : "rgba(255,255,255,0.55)", backdropFilter: "blur(6px)", WebkitBackdropFilter: "blur(6px)", display: "flex", alignItems: "center", justifyContent: "center", border: `1px solid ${darkMode ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.75)"}`, boxShadow: "0 3px 8px rgba(0,0,0,0.08)" }}>
+                    <GreetingIcon size={17} color={darkMode ? "#FFD9A0" : "#B9741E"} strokeWidth={2.1} />
                   </div>
-                  <div style={{ fontSize: 17, fontWeight: 800, color: INK, letterSpacing: "-0.02em", display: "flex", alignItems: "center", gap: 5, lineHeight: 1.2 }}>
+                  <div style={{ fontSize: 21, fontWeight: 800, color: INK, letterSpacing: "-0.03em", display: "flex", alignItems: "center", gap: 6, lineHeight: 1.2 }}>
                     {greeting}<span className="good-morning-wave" style={{ display: "inline-block" }}>👋</span>
                   </div>
                 </div>
@@ -8794,13 +8778,15 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                       : "Great work! Everything planned for today is completed."}
                   </div>
                 )}
-                <div className="good-morning-motivation" style={{ marginTop: 7, display: "flex", alignItems: "flex-start", gap: 7, padding: "6px 10px", borderRadius: 11, background: darkMode ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.55)", backdropFilter: "blur(6px)", WebkitBackdropFilter: "blur(6px)", border: `1px solid ${darkMode ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.7)"}`, maxWidth: "92%" }}>
+                <div className="good-morning-motivation" style={{ marginTop: 10, display: "flex", alignItems: "flex-start", gap: 8, padding: "8px 12px", borderRadius: 14, background: darkMode ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.55)", backdropFilter: "blur(6px)", WebkitBackdropFilter: "blur(6px)", border: `1px solid ${darkMode ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.7)"}`, maxWidth: "92%" }}>
                   <Sparkles size={12} color={darkMode ? "#FFD9A0" : "#B9741E"} strokeWidth={2.2} style={{ flexShrink: 0, marginTop: 1.5 }} />
-                  <div style={{ fontSize: 11.5, fontWeight: 650, color: INK, lineHeight: 1.35, fontStyle: "italic" }}>{dailyMotivation}</div>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: INK, lineHeight: 1.4, fontStyle: "italic" }}>{dailyMotivation}</div>
                 </div>
               </div>
             </div>
           </div>
+
+          <ProgressXPCard pct={progressPercent} done={completedActivities} total={totalActivities} dailyLogs={dailyLogs} dailyItems={dailyItems} today={today} />
 
           {(() => {
             // Auto-surfaced "needs attention" notes: show first in the strip only when something really needs the person.
@@ -8821,7 +8807,7 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
           {officeData.settings.showOnHome !== false ? <OfficeQuick data={officeData} onCommit={commitOffice} onOpen={() => { setPage("categories"); setCatTab("office"); }} /> : null}
 
           {nextActivities.length > 0 && (
-            <div style={{ marginBottom: 12 }}>
+            <div style={{ marginBottom: 16 }}>
               <HomeSectionHead icon={Clock} label="Next up" count={nextActivities.length} action="View all" onAction={() => setPage("daily")} />
               <div className="homeSlides" style={{ display: "flex", gap: 8, overflowX: "auto", scrollSnapType: "x proximity", margin: "0 -2px", padding: "2px 2px 4px", WebkitOverflowScrolling: "touch" }}>
                 {nextActivities.map((act) => {
@@ -8831,9 +8817,9 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                   const overdue = String(eff) < nowHHMM;
                   return (
                     <button key={act.id} onClick={() => { setExpandedDailyCategory(act.category); setActiveTab(act.id); setPage("daily"); }}
-                      style={{ flex: "0 0 auto", width: 164, scrollSnapAlign: "start", textAlign: "left", cursor: "pointer", color: INK, fontFamily: "inherit", padding: "12px 14px", borderRadius: 20, border: overdue ? `1px solid ${hexA(CORAL, 0.35)}` : "none", background: PANEL, boxShadow: CARD_SHADOW }}>
+                      style={{ flex: "0 0 auto", width: 164, scrollSnapAlign: "start", textAlign: "left", cursor: "pointer", color: INK, fontFamily: "inherit", padding: "14px 14px", borderRadius: 22, border: overdue ? `1px solid ${hexA(CORAL, 0.4)}` : `1px solid ${LINE}`, background: PANEL, boxShadow: CARD_SHADOW }}>
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-                        <span style={{ width: 32, height: 32, borderRadius: 10, background: overdue ? CORAL : accent, display: "flex", alignItems: "center", justifyContent: "center" }}><ActIcon size={16} color="#fff" strokeWidth={2.2} /></span>
+                        <span style={{ width: 34, height: 34, borderRadius: 11, background: hexA(overdue ? CORAL : accent, 0.14), display: "flex", alignItems: "center", justifyContent: "center" }}><ActIcon size={17} color={overdue ? CORAL : accent} strokeWidth={2.2} /></span>
                         <span style={{ fontSize: 12, fontFamily: mono, fontWeight: 800, color: overdue ? CORAL : BRASS }}>{eff ? fmtTimeString12(eff) : ""}</span>
                       </div>
                       <div style={{ fontSize: 13.5, fontWeight: 700, marginTop: 8, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{act.name}</div>
@@ -8907,9 +8893,9 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
             ].sort((x, y) => x.rank - y.rank);
             if (attentionItems.length === 0) return null;
             return (
-              <div style={{ marginBottom: 12 }}>
+              <div style={{ marginBottom: 16 }}>
                 <HomeSectionHead icon={Bell} label="Upcoming attention" count={attentionItems.length} action="View all" onAction={() => setPage("daily")} />
-                <Card style={{ padding: "2px 14px", borderRadius: 20 }}>
+                <Card style={{ padding: "2px 16px", borderRadius: 22, border: `1px solid ${LINE}` }}>
                   {attentionItems.slice(0, 4).map((it, idx, arr) => (
                     <AttentionRow key={it.key} icon={it.icon} accent={it.accent} title={it.title} subtitle={it.subtitle} badge={it.badge} onClick={it.onClick} isLast={idx === arr.length - 1} />
                   ))}
@@ -8917,10 +8903,6 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
               </div>
             );
           })()}
-
-          <ProgressXPCard pct={progressPercent} done={completedActivities} total={totalActivities} dailyLogs={dailyLogs} dailyItems={dailyItems} today={today} onOpenTree={setTree3d} />
-
-
 
         </div>;
       })()}
