@@ -10385,6 +10385,7 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                           <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
                             <button onClick={() => setPreviewShoppingId(previewing ? null : list.id)} style={{ display: "flex", alignItems: "center", gap: 4, background: previewing ? "rgba(0,113,227,0.10)" : "transparent", border: `1px solid ${previewing ? BRASS : LINE}`, color: previewing ? BRASS : INK_DIM, borderRadius: 7, padding: "5px 9px", fontSize: 14, cursor: "pointer" }}><Eye size={13} /> Preview</button>
                             <button onClick={() => openEditShoppingForm(list)} style={{ display: "flex", alignItems: "center", gap: 4, background: "transparent", border: `1px solid ${LINE}`, color: INK_DIM, borderRadius: 7, padding: "5px 9px", fontSize: 14, cursor: "pointer" }}><Pencil size={13} /> Edit</button>
+                            <button onClick={() => markShoppingDone(list.id)} title="Mark as done and move to History" style={{ display: "flex", alignItems: "center", gap: 4, background: "rgba(52,199,89,0.12)", border: "1px solid rgba(52,199,89,0.45)", color: TEAL, borderRadius: 7, padding: "5px 9px", fontSize: 14, fontWeight: 600, cursor: "pointer" }}><CheckCircle2 size={13} /> Done</button>
                             <IconAction onClick={() => deleteShoppingList(list.id)} title="Delete list" style={{ marginLeft: "auto" }}><Trash2 size={15} /></IconAction>
                           </div>
                           {previewing && (
