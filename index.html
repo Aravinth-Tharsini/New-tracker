@@ -4620,7 +4620,7 @@ function OfficeLeave({ data, onChange, onDepth, backRef }) {
   const [toast, setToast] = useState("");
   const [insMonth, setInsMonth] = useState(monthKey());
   const [yearId, setYearId] = useState(() => ofLeaveYear(data, ofKey(new Date())).id);
-  const [monthKey, setMonthKey] = useState(() => ofKey(new Date()).slice(0, 7));
+  const [leaveMonth, setLeaveMonth] = useState(() => ofKey(new Date()).slice(0, 7));
   const [repMode, setRepMode] = useState("month");
   const [openMon, setOpenMon] = useState({});
   const [near, setNear] = useState(null);
@@ -4780,8 +4780,8 @@ function OfficeLeave({ data, onChange, onDepth, backRef }) {
       <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 14.5, fontWeight: 600, color: INK }}>{a.from === a.to ? ofDayLabel(a.from) : `${ofDayLabel(a.from)} \u2013 ${ofDayLabel(a.to)}`}</div><div style={{ fontSize: 12.5, color: INK_FAINT }}>{t ? t.name : "No deduction"} {"\u00b7"} {ofNum(a.total)} day{a.total === 1 ? "" : "s"}{a.note ? ` \u00b7 ${a.note}` : ""}</div></div>
       <IconBtn title="Cancel leave" onClick={() => askConfirm({ title: "Cancel this leave?", body: `${a.from === a.to ? ofDayLabel(a.from) : ofDayLabel(a.from) + " to " + ofDayLabel(a.to)} (${ofNum(a.total)} day${a.total === 1 ? "" : "s"}) will be removed and returned to your balance.`, yesLabel: "Cancel leave", yes: () => { const r = a.id.startsWith("single-") ? { data: ofDelete(data, a.from, new Date()) } : ofCancelApp(data, a.id, new Date()); commit(r.data); } })}><Trash2 size={17} color={CORAL} /></IconBtn>
     </OfRowCard>); };
-  const goYear = (id) => { const y = ofYearById(data, id), tm = todayKey.slice(0, 7); setYearId(id); setMonthKey(tm >= y.start.slice(0, 7) && tm <= y.end.slice(0, 7) ? tm : y.start.slice(0, 7)); };
-  const goMonth = (d) => { const a = monthKey.split("-").map(Number), n = new Date(a[0], a[1] - 1 + d, 1), ym = `${n.getFullYear()}-${OF_P2(n.getMonth() + 1)}`; setMonthKey(ym); setYearId(ofLeaveYear(data, ym + "-01").id); };
+  const goYear = (id) => { const y = ofYearById(data, id), tm = todayKey.slice(0, 7); setYearId(id); setLeaveMonth(tm >= y.start.slice(0, 7) && tm <= y.end.slice(0, 7) ? tm : y.start.slice(0, 7)); };
+  const goMonth = (d) => { const a = leaveMonth.split("-").map(Number), n = new Date(a[0], a[1] - 1 + d, 1), ym = `${n.getFullYear()}-${OF_P2(n.getMonth() + 1)}`; setLeaveMonth(ym); setYearId(ofLeaveYear(data, ym + "-01").id); };
   const leaveView = (
     <>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
@@ -4791,7 +4791,7 @@ function OfficeLeave({ data, onChange, onDepth, backRef }) {
       </div>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }} data-testid="leave-month-nav">
         <IconBtn title="Previous month" onClick={() => goMonth(-1)}><ChevronLeft size={20} color={INK_DIM} /></IconBtn>
-        <div style={{ textAlign: "center" }}><div style={{ fontSize: 15, fontWeight: 700, color: INK }}>{ofMonthName(monthKey)}</div>{monthKey !== todayKey.slice(0, 7) ? <button type="button" onClick={() => { setMonthKey(todayKey.slice(0, 7)); setYearId(ofLeaveYear(data, todayKey).id); }} style={{ background: "transparent", border: "none", color: BRASS, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", padding: 0 }}>Go to current month</button> : <div style={{ fontSize: 12.5, color: INK_FAINT }}>Current month</div>}</div>
+        <div style={{ textAlign: "center" }}><div style={{ fontSize: 15, fontWeight: 700, color: INK }}>{ofMonthName(leaveMonth)}</div>{leaveMonth !== todayKey.slice(0, 7) ? <button type="button" onClick={() => { setLeaveMonth(todayKey.slice(0, 7)); setYearId(ofLeaveYear(data, todayKey).id); }} style={{ background: "transparent", border: "none", color: BRASS, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", padding: 0 }}>Go to current month</button> : <div style={{ fontSize: 12.5, color: INK_FAINT }}>Current month</div>}</div>
         <IconBtn title="Next month" onClick={() => goMonth(1)}><ChevronRight size={20} color={INK_DIM} /></IconBtn>
       </div>
       {bals.length === 0 ? <Card style={{ padding: 14, borderRadius: 18 }}><div style={{ fontSize: 14, color: INK_DIM }}>No leave types yet. Add them in Office settings.</div></Card> : null}
@@ -4805,7 +4805,7 @@ function OfficeLeave({ data, onChange, onDepth, backRef }) {
           <div style={{ height: 6, background: PANEL_2, borderRadius: 3, margin: "9px 0 7px", overflow: "hidden" }}><div style={{ width: `${pct}%`, height: "100%", background: b.remaining < 0 ? CORAL : b.type.color, borderRadius: 3 }} /></div>
           <div style={{ fontSize: 12.5, color: INK_DIM }}>Available {ofNum(b.available)}{b.carryIn > 0 ? ` (${ofNum(b.quota)} + ${ofNum(b.carryIn)} carried)` : ""} {"\u00b7"} Used {ofNum(b.taken)} {"\u00b7"} Planned {ofNum(b.planned)}</div>
           {b.excess > 0 ? <div data-testid={`excess-${b.type.id}`} style={{ fontSize: 13, color: CORAL, fontWeight: 700, marginTop: 6, background: "rgba(255,59,48,0.12)", borderRadius: 10, padding: "6px 10px" }}>Excess leave: {ofNum(b.excess)} day{b.excess === 1 ? "" : "s"} beyond your available {ofNum(b.available)}{b.excessTaken > 0 && b.excessTaken !== b.excess ? ` (${ofNum(b.excessTaken)} already taken)` : ""}</div> : null}
-          {ofIsMonthly(b.type) ? (() => { const mr = ofMonthlyRows(data, b.type, yr, todayKey).find((r) => r.ym === monthKey); return mr ? <div data-testid={`month-${b.type.id}`} style={{ fontSize: 13, color: INK_DIM, marginTop: 6 }}>{ofMonthName(monthKey)}: allocation {ofNum(mr.elig)} {"\u00b7"} carried forward {ofNum(mr.carry)} {"\u00b7"} taken {ofNum(mr.used)} {"\u00b7"} <b style={{ color: mr.balance < 0 ? CORAL : INK }}>{mr.balance < 0 ? `${ofNum(-mr.balance)} excess` : `${ofNum(mr.balance)} left`}</b></div> : null; })() : null}
+          {ofIsMonthly(b.type) ? (() => { const mr = ofMonthlyRows(data, b.type, yr, todayKey).find((r) => r.ym === leaveMonth); return mr ? <div data-testid={`month-${b.type.id}`} style={{ fontSize: 13, color: INK_DIM, marginTop: 6 }}>{ofMonthName(leaveMonth)}: allocation {ofNum(mr.elig)} {"\u00b7"} carried forward {ofNum(mr.carry)} {"\u00b7"} taken {ofNum(mr.used)} {"\u00b7"} <b style={{ color: mr.balance < 0 ? CORAL : INK }}>{mr.balance < 0 ? `${ofNum(-mr.balance)} excess` : `${ofNum(mr.balance)} left`}</b></div> : null; })() : null}
           {ofIsMonthly(b.type) ? (
             <>
               <button type="button" onClick={() => setOpenMon((o) => ({ ...o, [b.type.id]: !o[b.type.id] }))} style={{ background: "transparent", border: "none", color: BRASS, fontSize: 13, fontWeight: 700, padding: "8px 0 0", cursor: "pointer", fontFamily: "inherit" }}>{openMon[b.type.id] ? "Hide monthly details" : "Show monthly details"}</button>
