@@ -4071,6 +4071,70 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
               </div>
             </Card>
 
+            {(() => {
+              // ---- Individual allocation: every allocated item with Allocated / Used / Balance + % pie chart ----
+              const items = [];
+              expRows.forEach((r) => {
+                const a = parseFloat(r.amount) || 0;
+                const u = r.group ? (spent[(r.group + "|" + r.name).toLowerCase()] || 0) : (spent[String(r.name || "").toLowerCase()] || 0);
+                items.push({ key: r.id, name: r.name, sub: r.group || "Expense", alloc: a, used: u, color: r.group ? (EXPENSE_GROUP_COLOR[r.group] || BRASS) : BRASS });
+              });
+              if (showGoals) items.push({ key: "goals", name: "Goals", sub: "Savings", alloc: goalsAlloc, used: goalsUsed, color: TEAL });
+              otherSavRows.forEach((r) => items.push({ key: r.id, name: r.name, sub: "Savings", alloc: parseFloat(r.amount) || 0, used: 0, color: TEAL }));
+              savRows.filter(isInvRow).forEach((r, i) => items.push({ key: r.id, name: r.name, sub: "Investments", alloc: parseFloat(r.amount) || 0, used: i === 0 ? invUsed : 0, color: "#16A34A" }));
+              const shown = items.filter((it) => it.alloc > 0 || it.used > 0);
+              const itemsAlloc = shown.reduce((a, it) => a + it.alloc, 0);
+              const pieBase = Math.max(budget, itemsAlloc, 1);
+              const unalloc = Math.max(0, budget - itemsAlloc);
+              const pct = (v) => { const x = (v / pieBase) * 100; return x > 0 && x < 1 ? "<1%" : `${Math.round(x)}%`; };
+              const pieData = shown.filter((it) => it.alloc > 0).map((it) => ({ label: it.name, value: it.alloc, color: it.color })).concat(unalloc > 0 ? [{ label: "Unallocated", value: unalloc, color: LINE }] : []);
+              return (
+                <>
+                  <Card style={{ padding: 14, borderRadius: 20 }}>
+                    <div style={{ fontSize: 11.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase", marginBottom: 10 }}>Allocation split</div>
+                    {itemsAlloc <= 0 ? emptyMsg("Nothing allocated yet.") : (
+                      <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+                        <DonutChart data={pieData} size={132} strokeWidth={22} centerLabel="Allocated" centerValue={inr(itemsAlloc)} />
+                        <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 7 }}>
+                          {pieData.map((d, i) => (
+                            <div key={i} style={{ display: "flex", alignItems: "center", gap: 7 }}>
+                              <span style={{ width: 9, height: 9, borderRadius: 5, background: d.color, flexShrink: 0 }} />
+                              <span style={{ flex: 1, minWidth: 0, fontSize: 12.5, fontWeight: 600, color: INK, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{d.label}</span>
+                              <span style={{ fontFamily: mono, fontSize: 12.5, fontWeight: 800, color: INK }}>{pct(d.value)}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </Card>
+                  <Card style={{ padding: 14, borderRadius: 20 }}>
+                    <div style={{ fontSize: 11.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase", marginBottom: 4 }}>Individual allocation</div>
+                    {shown.length === 0 ? emptyMsg("Nothing allocated yet.") : shown.map((it) => {
+                      const bal = it.alloc - it.used;
+                      return (
+                        <div key={it.key} style={{ padding: "10px 0", borderTop: `1px solid ${LINE}` }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                            <span style={{ width: 9, height: 9, borderRadius: 5, background: it.color, flexShrink: 0 }} />
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ fontSize: 14.5, fontWeight: 700, color: INK, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{it.name}</div>
+                              <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 1 }}>{it.sub} {"\u00b7"} {pct(it.alloc)} of allocation</div>
+                            </div>
+                            <div style={{ textAlign: "right" }}>
+                              <div style={{ fontFamily: mono, fontSize: 14.5, fontWeight: 800, color: remColor(bal) }}>{inr(Math.abs(bal))}</div>
+                              <div style={{ fontSize: 11, fontWeight: 600, color: remColor(bal) }}>{bal < 0 ? "over" : "balance"}</div>
+                            </div>
+                          </div>
+                          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: INK_DIM, marginTop: 6, fontFamily: mono }}>
+                            <span>Allocated {inr(it.alloc)}</span><span>Used {inr(it.used)}</span>
+                          </div>
+                          {it.alloc > 0 && <div style={{ marginTop: 5 }}><ProgressBar pct={(it.used / it.alloc) * 100} color={it.used > it.alloc ? CORAL : it.color} /></div>}
+                        </div>
+                      );
+                    })}
+                  </Card>
+                </>
+              );
+            })()}
           </>
         );
       })()}
