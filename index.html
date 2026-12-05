@@ -4002,11 +4002,6 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
                 )}
               </div>
             )}
-            <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
-              <TextField placeholder="Custom name" value={newName} onChange={(e) => setNewName(e.target.value)} style={{ flex: 1.4 }} />
-              <TextField type="number" inputMode="decimal" placeholder="Amount" value={newAmt} onChange={(e) => setNewAmt(e.target.value)} style={{ flex: 1, fontFamily: mono }} />
-              <button type="button" onClick={() => { addRow(newName, newAmt); setNewName(""); setNewAmt(""); }} disabled={!newName.trim()} aria-label="Add" style={{ width: 44, flexShrink: 0, border: "none", borderRadius: 12, background: newName.trim() ? BRASS : PANEL_2, color: newName.trim() ? "#fff" : INK_FAINT, display: "flex", alignItems: "center", justifyContent: "center", cursor: newName.trim() ? "pointer" : "default" }}><Plus size={20} /></button>
-            </div>
           </div>
           )}
         </Card>
