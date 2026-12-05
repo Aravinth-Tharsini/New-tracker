@@ -3816,7 +3816,7 @@ function GoalSeg({ options, value, onChange }) {
 // ---- Monthly Allocation (Planner → Money): split the month's budget into expense and saving buckets ----
 const ALLOC_PRESETS = {
   expense: ["Rent", "Food", "Transport", "Bills", "Shopping", "Health", "Entertainment", "Other"],
-  saving: ["Emergency fund", "Investments", "Gold", "Goals", "Retirement", "Other"],
+  saving: ["Emergency fund", "Investments", "Goals"],
 };
 function allocShiftMonth(mk, d) { const [y, m] = mk.split("-").map(Number); const dt = new Date(y, m - 1 + d, 1); return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`; }
 function allocMonthName(mk) { const [y, m] = mk.split("-"); return new Date(Number(y), Number(m) - 1, 1).toLocaleDateString("en-GB", { month: "long" }); }
