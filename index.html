@@ -4182,13 +4182,22 @@ function ofActiveMonths(data, year) {
 }
 // Months that earn monthly leave: from the first month with an entry through the current month (or the last entry), gaps included, so unused leave carries forward.
 function ofEligibleMonths(data, year, todayKey) {
-  const act = Object.keys(ofActiveMonths(data, year)).sort(), out = {};
-  if (!act.length) return out;
-  const ys = year.start.slice(0, 7), ye = year.end.slice(0, 7), tm = todayKey.slice(0, 7), cap = tm > ye ? ye : tm;
-  const last = cap >= ys && cap > act[act.length - 1] ? cap : act[act.length - 1];
-  let [y, m] = act[0].split("-").map(Number);
+  const act = Object.keys(ofActiveMonths(data, year)).sort(), out = {}, ys = year.start.slice(0, 7), ye = year.end.slice(0, 7), tm = todayKey.slice(0, 7), cap = tm > ye ? ye : tm;
+  const ls = /^\d{4}-\d{2}$/.test(String(data.settings.leaveStart || "")) ? data.settings.leaveStart : "";
+  let first = ls ? (ls > ys ? ls : ys) : act[0] || "";
+  if (act.length && (!first || act[0] < first)) first = act[0];
+  let last = cap >= ys ? cap : ""; if (act.length && act[act.length - 1] > last) last = act[act.length - 1];
+  if (!first || !last || first > ye) return out;
+  let [y, m] = first.split("-").map(Number);
   for (let i = 0; i < 24; i++) { const ym = `${y}-${OF_P2(m)}`; if (ym > last) break; out[ym] = 1; m++; if (m > 12) { m = 1; y++; } }
   return out;
+}
+// Leave / half-day records with no valid leave type deduct from the monthly leave (display-time repair; idempotent).
+function ofRepairLeave(data) {
+  const mt = ofLive(data.leaveTypes).find((t) => t.period === "monthly"); if (!mt) return data;
+  const ids = {}; ofLive(data.leaveTypes).forEach((t) => { ids[t.id] = 1; }); let days = null;
+  for (const k in data.days) { const r = data.days[k]; if (r && !r.deleted && (r.status === "leave" || r.status === "half") && (!r.leaveType || !ids[r.leaveType])) { days = days || Object.assign({}, data.days); days[k] = Object.assign({}, r, { leaveType: mt.id }); } }
+  return days ? Object.assign({}, data, { days }) : data;
 }
 function ofCarryIn(data, typeId, yearId, todayKey, depth) {
   if (ofIsMonthly(ofLive(data.leaveTypes).find((x) => x.id === typeId))) return 0;
@@ -4523,6 +4532,7 @@ function OfSettings({ data, now, setSettings, commit, push, onBack, say, askConf
       <Card style={{ padding: "12px 14px", borderRadius: 18 }}>
         <SegmentedControl options={[{ id: "1", label: "Jan \u2013 Dec" }, { id: "4", label: "Apr \u2013 Mar" }]} value={String(s.yearStart)} onChange={(v) => setSettings({ yearStart: Number(v) })} />
         <div style={{ fontSize: 12.5, color: INK_FAINT, marginTop: 8 }}>Current leave year: {year.range}.</div>
+        {row("Monthly leave counts from", "Month your monthly allocation starts. Empty = your first entry.", <div style={{ width: 150 }}><TextField type="month" value={s.leaveStart || ""} onChange={(e) => setSettings({ leaveStart: e.target.value })} /></div>)}
       </Card>
       <SectionLabel style={{ marginTop: 10 }}>Leave types and quota</SectionLabel>
       <Card style={{ padding: "4px 14px 8px", borderRadius: 18 }}>
@@ -4613,7 +4623,8 @@ function OfHalfDialog({ data, rec, worked, todayKey, onYes, onNo }) {
 }
 
 // ---- The Office & Leave section ----
-function OfficeLeave({ data, onChange, onDepth, backRef }) {
+function OfficeLeave({ data: rawData, onChange, onDepth, backRef }) {
+  const data = useMemo(() => ofRepairLeave(rawData), [rawData]);
   const [tab, setTab] = useState("today");
   const [stack, setStack] = useState([]);
   const [dlg, setDlg] = useState(null);
