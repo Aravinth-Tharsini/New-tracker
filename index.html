@@ -3307,10 +3307,10 @@ const TODAY_CARD_ACCENT = {
 const DAILY_EXPENSE_GROUPS = Object.fromEntries(Object.entries(DEFAULT_EXPENSE_GROUPS).filter(([g]) => !REPAYMENT_LINKED_EXPENSE_GROUPS.includes(g)));
 // Quick one-off bill entries under Today \u2192 Expense \u2192 Other.
 DAILY_EXPENSE_GROUPS.Other = [...DAILY_EXPENSE_GROUPS.Other, "Recharge", "Electricity", "Rent"];
-const EXPENSE_GROUP_ICON = { Rent: Home, "Electricity Bill": Zap, EMI: CreditCard, Recharge: Smartphone, Water: Droplet, Travel: Plane, Fuel: Fuel, Grocery: ShoppingBag, "Outside Food": UtensilsCrossed, Outfit: Shirt, Shopping: Store, "Health Care": HeartPulse, Insurance: Shield, Other: Receipt };
+const EXPENSE_GROUP_ICON = { Rent: Home, "Electricity Bill": Zap, EMI: CreditCard, Recharge: Smartphone, Water: Droplet, Travel: Plane, Fuel: Fuel, Grocery: ShoppingBag, "Outside Food": UtensilsCrossed, Outfit: Shirt, Shopping: Store, "Health Care": HeartPulse, Insurance: Shield, Investment: TrendingUp, Other: Receipt };
 // Each expense category gets its own always-on accent color (not just a highlight-when-selected
 // tint), so the picker reads as a row of distinct colored tiles the way it does in the reference design.
-const EXPENSE_GROUP_COLOR = { Rent: "#8E44AD", "Electricity Bill": "#F5A623", EMI: "#5856D6", Recharge: "#00B8D9", Water: "#0EA5E9", Travel: "#AF52DE", Fuel: "#FF9500", Grocery: "#34C759", "Outside Food": "#0071E3", Outfit: "#EC4899", Shopping: "#32ADE6", "Health Care": "#FF3B30", Insurance: "#607D8B", Other: "#8E8E93" };
+const EXPENSE_GROUP_COLOR = { Rent: "#8E44AD", "Electricity Bill": "#F5A623", EMI: "#5856D6", Recharge: "#00B8D9", Water: "#0EA5E9", Travel: "#AF52DE", Fuel: "#FF9500", Grocery: "#34C759", "Outside Food": "#0071E3", Outfit: "#EC4899", Shopping: "#32ADE6", "Health Care": "#FF3B30", Insurance: "#607D8B", Investment: "#16A34A", Other: "#8E8E93" };
 // Icon per expense subcategory, keyed by its exact label from DEFAULT_EXPENSE_GROUPS — used to give
 // the subcategory chips (and the Progress tab's category drill-down) a distinct icon where it helps.
 const SUBCATEGORY_ICON = {
@@ -6353,6 +6353,21 @@ function LifeTracker() {
   }, [catTab, categoryGoals, financeBalanceAvailable]);
 
   const [financeGoalView, setFinanceGoalView] = useState("expenses");
+  // Investment tab (Finance -> Goals): logs an expense entry with group "Investment", so balances,
+  // available money, Monthly Allocation, Progress and expense history all pick it up automatically.
+  const [investForm, setInvestForm] = useState({ open: false, name: "", amount: "", paymentMethod: "online" });
+  const saveInvestment = () => {
+    const name = investForm.name.trim();
+    const amt = parseFloat(investForm.amount);
+    if (!name || !amt || amt <= 0) return;
+    setDailyLogs((prev) => {
+      const log = prev[today] || defaultLog();
+      const entry = { id: "e" + Date.now(), itemId: "investment", amount: amt, group: "Investment", subcategory: name, vendor: "", remarks: "", time: new Date().toISOString(), linkedRepaymentId: null, linkedShoppingListId: null, paymentMethod: investForm.paymentMethod || "online", isInvestment: true };
+      return { ...prev, [today]: { ...log, expenses: [...(log.expenses || []), entry] } };
+    });
+    setInvestForm({ open: false, name: "", amount: "", paymentMethod: investForm.paymentMethod || "online" });
+    showToast("Investment logged");
+  };
   const [showAddRepayment, setShowAddRepayment] = useState(false);
   const [editingRepaymentId, setEditingRepaymentId] = useState(null);
   const repaymentFormRef = useRef(null);
@@ -10816,12 +10831,61 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                       );
                     })}
                   </div>
-                  {financeGoalView === "investment" && (
-                    <Card style={{ textAlign: "center", padding: "30px 18px", borderRadius: 20 }}>
-                      <div style={{ fontSize: 15, fontWeight: 700, color: INK }}>Investment</div>
-                      <div style={{ fontSize: 13, color: INK_FAINT, marginTop: 4 }}>Nothing here yet.</div>
-                    </Card>
-                  )}
+                  {financeGoalView === "investment" && (() => {
+                    const invs = Object.entries(dailyLogs).flatMap(([d, log]) => (log.expenses || []).filter((e) => e.group === "Investment").map((e) => ({ ...e, date: d }))).sort((x, y) => String(y.time || y.date).localeCompare(String(x.time || x.date)));
+                    const invTotal = invs.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+                    const canSaveInv = investForm.name.trim() && parseFloat(investForm.amount) > 0;
+                    return (
+                      <>
+                        <Card style={{ marginBottom: 8, borderRadius: 20, padding: 12 }}>
+                          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                            <div>
+                              <div style={{ fontSize: 11.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase" }}>Total invested</div>
+                              <div style={{ fontFamily: mono, fontSize: 24, fontWeight: 800, color: TEAL, lineHeight: 1.1, marginTop: 3 }}>{inr(invTotal)}</div>
+                            </div>
+                            <button type="button" onClick={() => setInvestForm((f) => ({ ...f, open: !f.open }))} style={{ display: "flex", alignItems: "center", gap: 6, background: investForm.open ? PANEL_2 : BRASS, color: investForm.open ? INK_DIM : "#fff", border: "none", borderRadius: 980, padding: "10px 16px", fontSize: 14.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>
+                              {investForm.open ? <X size={16} /> : <Plus size={16} />}{investForm.open ? "Cancel" : "Add investment"}
+                            </button>
+                          </div>
+                          {investForm.open && (
+                            <div style={{ marginTop: 12, paddingTop: 12, borderTop: `1px solid ${LINE}` }}>
+                              <TextField placeholder="Investment name (e.g. Mutual fund, Gold)" value={investForm.name} onChange={(e) => setInvestForm((f) => ({ ...f, name: e.target.value }))} style={{ borderRadius: 12 }} />
+                              <div style={{ textAlign: "center", padding: "18px 0 16px", marginTop: 12, background: PANEL_2, borderRadius: 16 }}>
+                                <div style={{ fontSize: 12, color: INK_FAINT, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 6, fontWeight: 700 }}>Amount</div>
+                                <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 4 }}>
+                                  <span style={{ fontFamily: mono, fontSize: 20, color: BRASS, fontWeight: 700 }}>&#8377;</span>
+                                  <input type="number" inputMode="decimal" placeholder="0" aria-label="Investment amount" value={investForm.amount} onChange={(e) => setInvestForm((f) => ({ ...f, amount: e.target.value }))} style={{ background: "transparent", border: "none", outline: "none", textAlign: "center", color: INK, fontFamily: disp, fontSize: 34, fontWeight: 700, width: 160 }} />
+                                </div>
+                              </div>
+                              <div style={{ marginTop: 14 }}>
+                                <div style={{ fontSize: 12, color: INK_FAINT, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6, fontWeight: 700 }}>Paid via</div>
+                                <div style={{ display: "flex", gap: 8 }}>
+                                  {[{ key: "online", label: "Online / Account", icon: CreditCard }, { key: "cash", label: "Physical / Cash", icon: Wallet }].map((opt) => {
+                                    const Icon = opt.icon;
+                                    const sel = (investForm.paymentMethod || "online") === opt.key;
+                                    return (
+                                      <button key={opt.key} type="button" onClick={() => setInvestForm((f) => ({ ...f, paymentMethod: opt.key }))} style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 40, background: sel ? hexA(BRASS_HEX, darkMode ? 0.22 : 0.13) : PANEL_2, border: sel ? `1.5px solid ${BRASS}` : `1px solid ${LINE}`, borderRadius: 12, color: sel ? BRASS : INK_DIM, cursor: "pointer", fontSize: 13.5, fontWeight: sel ? 700 : 500, fontFamily: "inherit" }}>
+                                        <Icon size={15} /> {opt.label}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                              <div style={{ marginTop: 14 }}>
+                                <button type="button" onClick={saveInvestment} disabled={!canSaveInv} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 7, width: "100%", background: canSaveInv ? BRASS : LINE, border: "none", color: "#FFFFFF", borderRadius: 980, padding: "15px 0", fontSize: 16.5, cursor: canSaveInv ? "pointer" : "default", fontFamily: disp, fontWeight: 700 }}>
+                                  <Check size={18} strokeWidth={2.6} /> Log Investment
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </Card>
+                        <Card style={{ borderRadius: 20 }}>
+                          <SectionLabel>Investment history</SectionLabel>
+                          {invs.length === 0 ? <div style={{ color: INK_FAINT, fontSize: 14 }}>No investments logged yet.</div> : invs.map(renderExpenseHistoryRow)}
+                        </Card>
+                      </>
+                    );
+                  })()}
                 </>
               )}
               {catTab === "finance" && (() => {
@@ -12793,6 +12857,7 @@ function doPost(e) {
           catTab === "myday" ? { title: "Add plan", onClick: () => (showAddMyDay ? cancelMyDayForm() : setShowAddMyDay(true)) } :
           (catTab === "career" || catTab === "health") ? { title: "Add goal", onClick: () => (showAddGoal ? cancelGoalForm() : setShowAddGoal(true)) } :
           (catTab === "financegoals" && financeGoalView === "goals") ? { title: "Add goal", onClick: () => (showAddGoal ? cancelGoalForm() : setShowAddGoal(true)) } :
+          (catTab === "financegoals" && financeGoalView === "investment") ? { title: "Add investment", onClick: () => setInvestForm((f) => ({ ...f, open: !f.open })) } :
           (catTab === "financegoals" && financeGoalView === "repayments") ? { title: "Add reminder", onClick: () => (showAddRepayment ? cancelRepaymentForm() : setShowAddRepayment(true)) } :
           null;
         if (!fabAction) return null;
