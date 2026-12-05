@@ -4786,12 +4786,17 @@ function OfficeLeave({ data: rawData, onChange, onDepth, backRef }) {
   // ---- Leave ----
   const yr = ofYearById(data, yearId), bals = ofBalances(data, yr.start, todayKey), apps = ofLeaveApps(data);
   const upcoming = apps.filter((a) => a.to >= todayKey).sort((a, b) => (a.from < b.from ? -1 : 1)), past = apps.filter((a) => a.to < todayKey).slice(0, 8);
-  const appRow = (a) => { const t = types.find((x) => x.id === a.typeId); return (
-    <OfRowCard key={a.id}>
-      <span style={{ width: 10, height: 10, borderRadius: 5, background: t ? t.color : "#8E8E93", flexShrink: 0 }} />
-      <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 14.5, fontWeight: 600, color: INK }}>{a.from === a.to ? ofDayLabel(a.from) : `${ofDayLabel(a.from)} \u2013 ${ofDayLabel(a.to)}`}</div><div style={{ fontSize: 12.5, color: INK_FAINT }}>{t ? t.name : "No deduction"} {"\u00b7"} {ofNum(a.total)} day{a.total === 1 ? "" : "s"}{a.note ? ` \u00b7 ${a.note}` : ""}</div></div>
-      <IconBtn title="Cancel leave" onClick={() => askConfirm({ title: "Cancel this leave?", body: `${a.from === a.to ? ofDayLabel(a.from) : ofDayLabel(a.from) + " to " + ofDayLabel(a.to)} (${ofNum(a.total)} day${a.total === 1 ? "" : "s"}) will be removed and returned to your balance.`, yesLabel: "Cancel leave", yes: () => { const r = a.id.startsWith("single-") ? { data: ofDelete(data, a.from, new Date()) } : ofCancelApp(data, a.id, new Date()); commit(r.data); } })}><Trash2 size={17} color={CORAL} /></IconBtn>
+  // Merge consecutive single-day leaves with the same type and note into one range row.
+  const mergeApps = (list) => { const out = []; list.slice().sort((x, y) => (x.from < y.from ? -1 : 1)).forEach((x) => { const pv = out[out.length - 1]; if (pv && x.id.startsWith("single-") && pv.ids.every((i) => i.startsWith("single-")) && pv.typeId === x.typeId && (pv.note || "") === (x.note || "") && ofAdd(pv.to, 1) === x.from) { pv.to = x.to; pv.total += x.total; pv.ids.push(x.id); } else out.push({ ...x, ids: [x.id] }); }); return out; };
+  const cancelApp = (a) => { let d = data; (a.ids || [a.id]).forEach((id) => { d = id.startsWith("single-") ? ofDelete(d, id.slice(7), new Date()) : ofCancelApp(d, id, new Date()).data; }); commit(d); };
+  const appRow = (a) => { const t = types.find((x) => x.id === a.typeId), col = t ? t.color : "#8E8E93", range = a.from === a.to ? ofDayLabel(a.from) : `${ofDayLabel(a.from)} \u2013 ${ofDayLabel(a.to)}`, dayTxt = a.total === 0.5 ? "\u00bd day" : `${ofNum(a.total)} day${a.total === 1 ? "" : "s"}`; return (
+    <OfRowCard key={a.ids ? a.ids[0] : a.id}>
+      <div style={{ width: 44, height: 44, borderRadius: 13, background: hexA(col, 0.16), display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><div style={{ fontSize: 16, fontWeight: 800, color: col, fontFamily: disp, lineHeight: 1 }}>{+a.from.slice(8)}</div><div style={{ fontSize: 10.5, fontWeight: 700, color: col, textTransform: "uppercase", marginTop: 2 }}>{OF_MON[+a.from.slice(5, 7) - 1]}</div></div>
+      <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 14.5, fontWeight: 700, color: INK }}>{range}</div><div style={{ fontSize: 12.5, color: INK_FAINT }}>{dayTxt} {"\u00b7"} {t ? t.name : "No deduction"}</div>{a.note ? <div style={{ fontSize: 12.5, color: INK_DIM, marginTop: 1 }}>{a.note}</div> : null}</div>
+      <IconBtn title="Cancel leave" onClick={() => askConfirm({ title: "Cancel this leave?", body: `${range} (${dayTxt}) will be removed and returned to your balance.`, yesLabel: "Cancel leave", yes: () => cancelApp(a) })}><Trash2 size={17} color={CORAL} /></IconBtn>
     </OfRowCard>); };
+  const upM = mergeApps(upcoming);
+  const histG = (() => { const g = {}; mergeApps(apps.filter((x) => x.to < todayKey && x.to >= yr.start && x.from <= yr.end)).forEach((x) => { (g[x.from.slice(0, 7)] = g[x.from.slice(0, 7)] || []).push(x); }); return Object.keys(g).sort().reverse().map((ym) => [ym, g[ym].slice().reverse()]); })();
   const goYear = (id) => { const y = ofYearById(data, id), tm = todayKey.slice(0, 7); setYearId(id); setLeaveMonth(tm >= y.start.slice(0, 7) && tm <= y.end.slice(0, 7) ? tm : y.start.slice(0, 7)); };
   const goMonth = (d) => { const a = leaveMonth.split("-").map(Number), n = new Date(a[0], a[1] - 1 + d, 1), ym = `${n.getFullYear()}-${OF_P2(n.getMonth() + 1)}`; setLeaveMonth(ym); setYearId(ofLeaveYear(data, ym + "-01").id); };
   const leaveView = (
@@ -4810,38 +4815,51 @@ function OfficeLeave({ data: rawData, onChange, onDepth, backRef }) {
         </div>
       </div>
       {bals.length === 0 ? <Card style={{ padding: 14, borderRadius: 18 }}><div style={{ fontSize: 14, color: INK_DIM }}>No leave types yet. Add them in Office settings.</div></Card> : null}
-      {bals.map((b) => { const used = b.taken + b.planned, pct = b.available > 0 ? Math.min(100, (used / b.available) * 100) : used > 0 ? 100 : 0; return (
-        <Card key={b.type.id} style={{ padding: "12px 14px", borderRadius: 18, marginBottom: 8 }} data-testid={`bal-${b.type.id}`}>
+      {bals.map((b) => {
+        const monthly = ofIsMonthly(b.type), rows = monthly ? ofMonthlyRows(data, b.type, yr, todayKey) : [], mr = rows.find((r) => r.ym === leaveMonth);
+        const bal = monthly && mr ? mr.balance : b.remaining, over = bal < 0, mName = ofMonthName(leaveMonth).split(" ")[0];
+        const cap = monthly && mr ? Math.max(0, mr.carry) + mr.elig : b.available, usedN = monthly && mr ? mr.used : b.taken + b.planned, pct = cap > 0 ? Math.min(100, (usedN / cap) * 100) : usedN > 0 ? 100 : 0;
+        const tiles = monthly && mr ? [["Allocation", `+${ofNum(mr.elig)}`, INK], ["Carried", `${mr.carry < 0 ? "\u2212" : ""}${ofNum(Math.abs(mr.carry))}`, mr.carry < 0 ? CORAL : INK], ["Taken", ofNum(mr.used), INK]] : [["Available", ofNum(b.available), INK], ["Used", ofNum(b.taken), INK], ["Planned", ofNum(b.planned), INK]];
+        return (
+        <Card key={b.type.id} style={{ padding: 16, borderRadius: 22, marginBottom: 10 }} data-testid={`bal-${b.type.id}`}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <span style={{ width: 10, height: 10, borderRadius: 5, background: b.type.color }} />
             <div style={{ flex: 1, fontSize: 15, fontWeight: 700, color: INK, minWidth: 0 }}>{b.type.name}</div>
-            <div style={{ fontSize: 22, fontWeight: 800, color: b.remaining < 0 ? CORAL : INK, fontFamily: disp }} data-testid={`rem-${b.type.id}`}>{ofNum(b.remaining < 0 ? -b.remaining : b.remaining)}<span style={{ fontSize: 12.5, fontWeight: 600, color: b.remaining < 0 ? CORAL : INK_FAINT }}>{b.remaining < 0 ? " excess" : " left"}</span></div>
+            {monthly && mr ? <div style={{ fontSize: 12, fontWeight: 700, color: INK_DIM, background: PANEL_2, borderRadius: 999, padding: "3px 10px" }}>{mName} {leaveMonth.slice(0, 4)}</div> : null}
           </div>
-          <div style={{ height: 6, background: PANEL_2, borderRadius: 3, margin: "9px 0 7px", overflow: "hidden" }}><div style={{ width: `${pct}%`, height: "100%", background: b.remaining < 0 ? CORAL : b.type.color, borderRadius: 3 }} /></div>
-          <div style={{ fontSize: 12.5, color: INK_DIM }}>Available {ofNum(b.available)}{b.carryIn > 0 ? ` (${ofNum(b.quota)} + ${ofNum(b.carryIn)} carried)` : ""} {"\u00b7"} Used {ofNum(b.taken)} {"\u00b7"} Planned {ofNum(b.planned)}</div>
-          {b.excess > 0 ? <div data-testid={`excess-${b.type.id}`} style={{ fontSize: 13, color: CORAL, fontWeight: 700, marginTop: 6, background: "rgba(255,59,48,0.12)", borderRadius: 10, padding: "6px 10px" }}>Excess leave: {ofNum(b.excess)} day{b.excess === 1 ? "" : "s"} beyond your available {ofNum(b.available)}{b.excessTaken > 0 && b.excessTaken !== b.excess ? ` (${ofNum(b.excessTaken)} already taken)` : ""}</div> : null}
-          {ofIsMonthly(b.type) ? (() => { const mr = ofMonthlyRows(data, b.type, yr, todayKey).find((r) => r.ym === leaveMonth); return mr ? <div data-testid={`month-${b.type.id}`} style={{ fontSize: 13, color: INK_DIM, marginTop: 6 }}>{ofMonthName(leaveMonth)}: allocation {ofNum(mr.elig)} {"\u00b7"} carried forward {ofNum(mr.carry)} {"\u00b7"} taken {ofNum(mr.used)} {"\u00b7"} <b style={{ color: mr.balance < 0 ? CORAL : INK }}>{mr.balance < 0 ? `${ofNum(-mr.balance)} excess` : `${ofNum(mr.balance)} left`}</b></div> : null; })() : null}
-          {ofIsMonthly(b.type) ? (
+          <div style={{ display: "flex", alignItems: "baseline", gap: 6, margin: "10px 0 2px" }} data-testid={`rem-${b.type.id}`}>
+            <span style={{ fontSize: 44, fontWeight: 800, lineHeight: 1, color: over ? CORAL : INK, fontFamily: disp }}>{ofNum(over ? -bal : bal)}</span>
+            <span style={{ fontSize: 14, fontWeight: 700, color: over ? CORAL : INK_FAINT }}>{over ? "days excess" : bal === 1 ? "day left" : "days left"}</span>
+          </div>
+          <div style={{ fontSize: 12.5, color: INK_FAINT }}>{monthly && mr ? `Balance after ${mName}` : `Balance for ${yr.label}`}</div>
+          <div style={{ height: 8, background: PANEL_2, borderRadius: 4, margin: "12px 0", overflow: "hidden" }}><div style={{ width: `${pct}%`, height: "100%", background: over ? CORAL : b.type.color, borderRadius: 4 }} /></div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+            {tiles.map(([l, v, c]) => <div key={l} style={{ background: PANEL_2, borderRadius: 14, padding: "9px 6px", textAlign: "center", minWidth: 0 }}><div style={{ fontSize: 17, fontWeight: 800, color: c, fontFamily: disp }}>{v}</div><div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 1 }}>{l}</div></div>)}
+          </div>
+          {over ? <div data-testid={`excess-${b.type.id}`} style={{ fontSize: 13, color: CORAL, fontWeight: 600, marginTop: 10, background: "rgba(255,59,48,0.12)", borderRadius: 12, padding: "8px 12px", lineHeight: 1.35 }}><b>Excess leave: {ofNum(-bal)} day{bal === -1 ? "" : "s"}.</b> {monthly ? "This is adjusted against your upcoming months' allocation." : "You have taken more than your available leave."}</div> : null}
+          <div style={{ fontSize: 12.5, color: INK_DIM, marginTop: 10 }}>{yr.label} total {"\u00b7"} Available {ofNum(b.available)} {"\u00b7"} Used {ofNum(b.taken)} {"\u00b7"} Planned {ofNum(b.planned)}</div>
+          {monthly ? (
             <>
-              <button type="button" onClick={() => setOpenMon((o) => ({ ...o, [b.type.id]: !o[b.type.id] }))} style={{ background: "transparent", border: "none", color: BRASS, fontSize: 13, fontWeight: 700, padding: "8px 0 0", cursor: "pointer", fontFamily: "inherit" }}>{openMon[b.type.id] ? "Hide monthly details" : "Show monthly details"}</button>
+              <button type="button" onClick={() => setOpenMon((o) => ({ ...o, [b.type.id]: !o[b.type.id] }))} style={{ background: "transparent", border: "none", color: BRASS, fontSize: 13.5, fontWeight: 700, padding: "8px 0 0", cursor: "pointer", fontFamily: "inherit" }}>{openMon[b.type.id] ? "Hide month-by-month" : "See month-by-month"}</button>
               {openMon[b.type.id] ? (
-                <div style={{ overflowX: "auto", marginTop: 4 }} data-testid={`months-${b.type.id}`}>
-                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5, color: INK_DIM }}>
-                    <thead><tr style={{ color: INK_FAINT }}>{["Month", "Eligible", "Leave", "Balance"].map((h, i) => <th key={h} style={{ textAlign: i ? "right" : "left", padding: "3px 3px", fontWeight: 700 }}>{h}</th>)}</tr></thead>
-                    <tbody>
-                      {ofMonthlyRows(data, b.type, yr, todayKey).filter((r) => r.active).map((r) => <tr key={r.ym} style={{ borderTop: `1px solid ${LINE}` }}><td style={{ padding: "4px 3px", color: INK }}>{OF_MON[+r.ym.slice(5) - 1]} {r.ym.slice(2, 4)}</td><td style={{ textAlign: "right", padding: "4px 3px" }}>{ofNum(r.elig)}</td><td style={{ textAlign: "right", padding: "4px 3px" }}>{ofNum(r.used)}</td><td style={{ textAlign: "right", padding: "4px 3px", fontWeight: 700, color: r.balance < 0 ? CORAL : INK }}>{r.balance < 0 ? `${ofNum(-r.balance)} excess` : ofNum(r.balance)}</td></tr>)}
-                    </tbody>
-                  </table>
-                  <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 4 }}>Each month adds the allocation from your first entry up to the current month. Unused leave carries forward.</div>
+                <div style={{ marginTop: 6 }} data-testid={`months-${b.type.id}`}>
+                  <div style={{ display: "grid", gridTemplateColumns: "44px 1fr 1fr 1fr", gap: 4, fontSize: 11.5, color: INK_FAINT, fontWeight: 700, padding: "0 8px 4px" }}><span>Month</span><span style={{ textAlign: "right" }}>Added</span><span style={{ textAlign: "right" }}>Taken</span><span style={{ textAlign: "right" }}>Balance</span></div>
+                  {rows.filter((r) => r.active).map((r) => <button key={r.ym} type="button" onClick={() => setLeaveMonth(r.ym)} style={{ width: "100%", display: "grid", gridTemplateColumns: "44px 1fr 1fr 1fr", gap: 4, alignItems: "center", textAlign: "left", border: "none", background: r.ym === leaveMonth ? PANEL_2 : "transparent", borderRadius: 10, padding: "8px", fontFamily: "inherit", fontSize: 13.5, color: INK_DIM, cursor: "pointer" }}><b style={{ color: INK }}>{OF_MON[+r.ym.slice(5) - 1]}</b><span style={{ textAlign: "right" }}>+{ofNum(r.elig)}</span><span style={{ textAlign: "right" }}>{r.used ? `\u2212${ofNum(r.used)}` : "0"}</span><span style={{ textAlign: "right", fontWeight: 800, color: r.balance < 0 ? CORAL : INK }}>{r.balance < 0 ? `\u2212${ofNum(-r.balance)}` : ofNum(r.balance)}</span></button>)}
+                  <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 6, padding: "0 8px" }}>Tap a month to view it. Unused leave carries forward; negative balance means excess.</div>
                 </div>
               ) : null}
             </>
           ) : null}
         </Card>); })}
       <div style={{ margin: "12px 0 4px" }}><OfBtn label="Apply for leave" onClick={() => push({ t: "apply", init: {} })} /></div>
-      <SectionLabel style={{ margin: "14px 4px 6px" }}>Upcoming leave</SectionLabel>
-      <Card style={{ padding: "2px 14px", borderRadius: 18 }}>{upcoming.length ? upcoming.map(appRow) : <div style={{ padding: "14px 0", fontSize: 14, color: INK_DIM }}>No upcoming leave.</div>}</Card>
-      {past.length ? <><SectionLabel style={{ margin: "14px 4px 6px" }}>Recent leave</SectionLabel><Card style={{ padding: "2px 14px", borderRadius: 18 }}>{past.map(appRow)}</Card></> : null}
+      <SectionLabel style={{ margin: "16px 4px 6px" }}>Upcoming leave</SectionLabel>
+      <Card style={{ padding: "2px 14px", borderRadius: 18 }}>{upM.length ? upM.map(appRow) : <div style={{ padding: "16px 0", fontSize: 14, color: INK_DIM }}>Nothing planned. Tap Apply for leave to plan time off.</div>}</Card>
+      <SectionLabel style={{ margin: "16px 4px 6px" }}>Leave history {"\u00b7"} {yr.label}</SectionLabel>
+      {histG.length ? histG.map(([ym, list]) => { const tot = list.reduce((x, y) => x + y.total, 0); return (
+        <div key={ym} style={{ marginBottom: 10 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "0 6px 4px", fontSize: 13, fontWeight: 700, color: ym === leaveMonth ? BRASS : INK_DIM }}><span>{ofMonthName(ym)}</span><span>{ofNum(tot)} day{tot === 1 ? "" : "s"}</span></div>
+          <Card style={{ padding: "2px 14px", borderRadius: 18 }}>{list.map(appRow)}</Card>
+        </div>); }) : <Card style={{ padding: "2px 14px", borderRadius: 18 }}><div style={{ padding: "16px 0", fontSize: 14, color: INK_DIM }}>No leave taken in {yr.label} yet.</div></Card>}
     </>
   );
 
