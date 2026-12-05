@@ -3786,6 +3786,31 @@ function FormHeader({ onBack, children }) {
 function FL({ t, children }) {
   return <div><div style={{ fontSize: 13, color: INK_FAINT, marginBottom: 5 }}>{t}</div>{children}</div>;
 }
+// Grouped block used by the goal form: icon tile + title, then its fields.
+function GoalSection({ icon: Icon, title, hint, children }) {
+  return (
+    <div style={{ border: `1px solid ${LINE}`, borderRadius: 20, padding: "12px 12px 14px", display: "flex", flexDirection: "column", gap: 12 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <span style={{ width: 30, height: 30, borderRadius: 10, background: "rgba(0,113,227,0.12)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Icon size={16} color={BRASS} strokeWidth={2.3} /></span>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: 15, fontWeight: 750, color: INK, fontFamily: disp, lineHeight: 1.2 }}>{title}</div>
+          {hint ? <div style={{ fontSize: 12, color: INK_FAINT, marginTop: 1 }}>{hint}</div> : null}
+        </div>
+      </div>
+      {children}
+    </div>
+  );
+}
+// Connected segmented control (one choice, equal widths).
+function GoalSeg({ options, value, onChange }) {
+  return (
+    <div style={{ display: "flex", background: PANEL_2, borderRadius: 14, padding: 3, gap: 2 }}>
+      {options.map(([v, l]) => (
+        <button key={v} type="button" onClick={() => onChange(v)} style={{ flex: 1, minWidth: 0, border: "none", borderRadius: 11, padding: "9px 4px", fontSize: 13.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", background: value === v ? PANEL : "transparent", color: value === v ? INK : INK_FAINT, boxShadow: value === v ? "0 1px 4px rgba(0,0,0,.10)" : "none" }}>{l}</button>
+      ))}
+    </div>
+  );
+}
 function MoreOptions({ children }) {
   const [open, setOpen] = useState(false);
   return (
@@ -7814,140 +7839,119 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                 <Card style={{ marginBottom: 9 }}>
                   <FormHeader onBack={navBack(cancelGoalForm)}>{editingGoalId ? "Edit goal" : "New goal"}</FormHeader>
                   <div className="fx-form" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                    <FL t="Goal title"><TextField placeholder="Goal title" value={goalForm.title} onChange={(e) => setGoalForm({ ...goalForm, title: e.target.value })} /></FL>
-                    {isRoutineCategory && (
-                      <div>
-                        <div style={{ fontSize: 13, color: INK_FAINT, marginBottom: 5 }}>Goal type</div>
-                        <Select value={goalForm.goalType} onChange={(e) => setGoalForm({ ...goalForm, goalType: e.target.value })} style={{ width: "100%" }}>
-                          <option>Skill Learning</option><option>Certification</option><option>Project</option><option>Job Preparation</option><option>Course</option><option>Reading</option><option>Other</option>
-                        </Select>
+                    <GoalSection icon={Target} title="Goal" hint={isRoutineCategory ? "What you want to achieve" : "Name it and place it in a month"}>
+                      <FL t="Title"><TextField placeholder="e.g. Learn English speaking" value={goalForm.title} onChange={(e) => setGoalForm({ ...goalForm, title: e.target.value })} /></FL>
+                      {isRoutineCategory ? (
+                        <FL t="Type">
+                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                            {["Skill Learning", "Certification", "Project", "Job Preparation", "Course", "Reading", "Other"].map((t) => <ChipButton key={t} label={t} active={goalForm.goalType === t} onClick={() => setGoalForm({ ...goalForm, goalType: t })} />)}
+                          </div>
+                        </FL>
+                      ) : (
+                        <FL t="Month">
+                          <Select value={goalForm.month} onChange={(e) => setGoalForm({ ...goalForm, month: e.target.value })} style={{ width: "100%" }}>
+                            {goalMonthOptions.map((mk) => <option key={mk} value={mk}>{monthLabel(mk)}</option>)}
+                          </Select>
+                        </FL>
+                      )}
+                      <div style={{ display: "flex", gap: 10 }}>
+                        <div style={{ flex: 1, minWidth: 0 }}><FL t="Order in list"><TextField type="number" placeholder="1" value={goalForm.sequence} onChange={(e) => setGoalForm({ ...goalForm, sequence: e.target.value })} style={{ fontFamily: mono }} /></FL></div>
+                        {isFinanceGoalsTab && <div style={{ flex: 1.4, minWidth: 0 }}><FL t="Target amount"><TextField placeholder="0" type="number" value={goalForm.targetAmount} onChange={(e) => setGoalForm({ ...goalForm, targetAmount: e.target.value })} style={{ fontFamily: mono }} /></FL></div>}
                       </div>
-                    )}
-                    {!isRoutineCategory && (
-                      <div>
-                        <div style={{ fontSize: 13, color: INK_FAINT, marginBottom: 5 }}>Month</div>
-                        <Select value={goalForm.month} onChange={(e) => setGoalForm({ ...goalForm, month: e.target.value })} style={{ width: "100%" }}>
-                          {goalMonthOptions.map((mk) => <option key={mk} value={mk}>{monthLabel(mk)}</option>)}
-                        </Select>
-                      </div>
-                    )}
-                    <div>
-                      <div style={{ fontSize: 13, color: INK_FAINT, marginBottom: 5 }}>Order in list</div>
-                      <TextField type="number" placeholder="1" value={goalForm.sequence} onChange={(e) => setGoalForm({ ...goalForm, sequence: e.target.value })} style={{ width: "100%", fontFamily: mono }} />
-                    </div>
-                    {isFinanceGoalsTab && (
-                      <TextField placeholder="Target amount" type="number" value={goalForm.targetAmount} onChange={(e) => setGoalForm({ ...goalForm, targetAmount: e.target.value })} style={{ fontFamily: mono }} />
-                    )}
+                    </GoalSection>
                     {isRoutineCategory && (
                       <>
-                        <div style={{ display: "flex", gap: 6 }}>
-                          <div style={{ flex: 1 }}>
-                            <div style={{ fontSize: 13, color: INK_FAINT, marginBottom: 5 }}>Start date</div>
-                            <TextField type="date" value={goalForm.startDate} onChange={(e) => setGoalForm({ ...goalForm, startDate: e.target.value })} style={{ width: "100%", fontFamily: mono }} />
+                        <GoalSection icon={CalendarDays} title="Schedule" hint="When and how often">
+                          <div style={{ display: "flex", gap: 10 }}>
+                            <div style={{ flex: 1, minWidth: 0 }}><FL t="Start date"><TextField type="date" value={goalForm.startDate} onChange={(e) => setGoalForm({ ...goalForm, startDate: e.target.value })} style={{ fontFamily: mono }} /></FL></div>
+                            <div style={{ flex: 1, minWidth: 0 }}><FL t="Target end date"><TextField type="date" value={goalForm.expectedYear} onChange={(e) => setGoalForm({ ...goalForm, expectedYear: e.target.value })} style={{ fontFamily: mono }} /></FL></div>
                           </div>
-                          <div style={{ flex: 1 }}>
-                            <div style={{ fontSize: 13, color: INK_FAINT, marginBottom: 5 }}>Expected year</div>
-                            <TextField type="date" value={goalForm.expectedYear} onChange={(e) => setGoalForm({ ...goalForm, expectedYear: e.target.value })} style={{ width: "100%", fontFamily: mono }} />
+                          <FL t="Repeat">
+                            <GoalSeg options={[["Daily", "Daily"], ["Weekly", "Weekly"], ["Monthly", "Monthly"], ["Yearly", "Yearly"]]} value={goalForm.frequency} onChange={(v) => setGoalForm({ ...goalForm, frequency: v })} />
+                          </FL>
+                          {goalForm.frequency === "Weekly" && (
+                            <>
+                              <FL t="Which days (optional)">
+                                <div style={{ display: "flex", justifyContent: "space-between", gap: 4 }}>
+                                  {WEEKDAYS.map((day) => {
+                                    const sel = goalForm.specificDays.includes(day);
+                                    return <button key={day} type="button" onClick={() => toggleSpecificDay(day)} aria-pressed={sel} style={{ flex: 1, minWidth: 0, height: 40, borderRadius: 20, border: "none", background: sel ? BRASS : PANEL_2, color: sel ? "#FFFFFF" : INK_DIM, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", padding: 0 }}>{day.slice(0, 3)}</button>;
+                                  })}
+                                </div>
+                              </FL>
+                              {goalForm.specificDays.length === 0 && <FL t="Or just a number of days per week"><TextField type="number" min="0" max="7" value={goalForm.daysPerWeek} onChange={(e) => setGoalForm({ ...goalForm, daysPerWeek: e.target.value })} style={{ fontFamily: mono }} /></FL>}
+                            </>
+                          )}
+                          <div style={{ display: "flex", gap: 10 }}>
+                            <div style={{ flex: 1, minWidth: 0 }}><FL t="Start time"><TimeInput allowClear value={goalForm.startTime} onChange={(v) => setGoalForm({ ...goalForm, startTime: v })} style={{ fontFamily: mono }} /></FL></div>
+                            <div style={{ flex: 1, minWidth: 0 }}><FL t="Minutes per session"><TextField type="number" value={goalForm.sessionMinutes} onChange={(e) => setGoalForm({ ...goalForm, sessionMinutes: e.target.value })} style={{ fontFamily: mono }} /></FL></div>
                           </div>
-                        </div>
-                        <div>
-                          <div style={{ fontSize: 13, color: INK_FAINT, marginBottom: 5 }}>Frequency</div>
-                          <Select value={goalForm.frequency} onChange={(e) => setGoalForm({ ...goalForm, frequency: e.target.value })} style={{ width: "100%" }}>
-                            <option value="Daily">Daily</option>
-                <option value="Weekly">Weekly</option>
-                <option value="Monthly">Monthly</option>
-                <option value="Yearly">Yearly</option>
-              </Select>
-                        </div>
-                        {goalForm.frequency === "Weekly" && (
-                          <>
-                            <div>
-                              <div style={{ fontSize: 13, color: INK_FAINT, marginBottom: 5 }}>Days per week</div>
-                              <TextField type="number" min="0" max="7" value={goalForm.daysPerWeek} onChange={(e) => setGoalForm({ ...goalForm, daysPerWeek: e.target.value })} style={{ width: "100%", fontFamily: mono }} />
+                        </GoalSection>
+
+                        <GoalSection icon={Clock} title="Tracking" hint="How you log it on the Daily tab">
+                          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                            {[["instant", "OK / Done", "One tap to mark it done"], ["duration", "Start / Stop timer", "Time the session"], ["interval", "Interval reminder", "Repeats through the day"]].map(([v, l, sub]) => {
+                              const on = goalForm.trackingType === v;
+                              return (
+                                <button key={v} type="button" onClick={() => setGoalForm({ ...goalForm, trackingType: v })} style={{ display: "flex", alignItems: "center", gap: 10, textAlign: "left", border: `1.5px solid ${on ? BRASS : "transparent"}`, background: on ? "rgba(0,113,227,0.08)" : PANEL_2, borderRadius: 14, padding: "10px 12px", cursor: "pointer", fontFamily: "inherit" }}>
+                                  <span style={{ width: 20, height: 20, borderRadius: 10, border: `2px solid ${on ? BRASS : INK_FAINT}`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{on && <span style={{ width: 10, height: 10, borderRadius: 5, background: BRASS }} />}</span>
+                                  <span style={{ minWidth: 0 }}><span style={{ display: "block", fontSize: 14.5, fontWeight: 700, color: INK }}>{l}</span><span style={{ display: "block", fontSize: 12, color: INK_FAINT, marginTop: 1 }}>{sub}</span></span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                          {goalForm.trackingType === "duration" && (
+                            <FL t="Required duration (optional)">
+                              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                                <div style={{ flex: "1 1 70px" }}><TextField type="number" value={goalForm.requiredDurationValue} onChange={(e) => setGoalForm({ ...goalForm, requiredDurationValue: e.target.value })} style={{ fontFamily: mono }} /></div>
+                                <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
+                                  {["seconds", "minutes", "hours"].map((u) => <ChipButton key={u} label={u} active={goalForm.requiredDurationUnit === u} onClick={() => setGoalForm({ ...goalForm, requiredDurationUnit: u })} />)}
+                                </div>
+                              </div>
+                            </FL>
+                          )}
+                          {goalForm.trackingType === "interval" && (
+                            <>
+                              <FL t="Remind me every">
+                                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                                  <div style={{ flex: "1 1 70px" }}><TextField type="number" value={goalForm.intervalValue} onChange={(e) => setGoalForm({ ...goalForm, intervalValue: e.target.value })} style={{ fontFamily: mono }} /></div>
+                                  <div style={{ display: "flex", gap: 5 }}>
+                                    {["minutes", "hours"].map((u) => <ChipButton key={u} label={u} active={goalForm.periodUnit === u} onClick={() => setGoalForm({ ...goalForm, periodUnit: u })} />)}
+                                  </div>
+                                </div>
+                              </FL>
+                              <div style={{ display: "flex", gap: 10 }}>
+                                <div style={{ flex: 2, minWidth: 0 }}><FL t="Amount each time"><TextField type="number" value={goalForm.intervalAmount} onChange={(e) => setGoalForm({ ...goalForm, intervalAmount: e.target.value })} style={{ fontFamily: mono }} /></FL></div>
+                                <div style={{ flex: 1, minWidth: 0 }}><FL t="Unit"><TextField value={goalForm.intervalUnit} onChange={(e) => setGoalForm({ ...goalForm, intervalUnit: e.target.value })} /></FL></div>
+                              </div>
+                            </>
+                          )}
+                        </GoalSection>
+
+                        <GoalSection icon={Bell} title="Reminder" hint="A nudge before each session">
+                          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontSize: 14.5, fontWeight: 700, color: INK }}>Remind me before the session</div>
+                              <div style={{ fontSize: 12, color: INK_FAINT, marginTop: 1 }}>{goalForm.reminderEnabled ? (goalForm.startTime ? `${parseInt(goalForm.reminderMinutes) || 15} min before ${fmtTimeString12(goalForm.startTime)}` : "Set a start time so the reminder knows when to fire") : "Off"}</div>
                             </div>
-                            <div>
-                              <div style={{ fontSize: 13, color: INK_FAINT, marginBottom: 5 }}>Specific days (optional — overrides count above)</div>
-                              <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-                                {WEEKDAYS.map((day) => {
-                                  const sel = goalForm.specificDays.includes(day);
-                                  return <button key={day} onClick={() => toggleSpecificDay(day)} style={{ background: sel ? "rgba(0,113,227,0.15)" : PANEL_2, border: `1px solid ${sel ? BRASS : LINE}`, color: sel ? BRASS : INK_DIM, borderRadius: 6, padding: "4px 7px", fontSize: 13, cursor: "pointer" }}>{day}</button>;
-                                })}
-                              </div>
-                            </div>
-                          </>
-                        )}
-                        <div style={{ display: "flex", gap: 6 }}>
-                          <div style={{ flex: 1 }}>
-                            <div style={{ fontSize: 13, color: INK_FAINT, marginBottom: 5 }}>Start time</div>
-                            <TimeInput allowClear value={goalForm.startTime} onChange={(v) => setGoalForm({ ...goalForm, startTime: v })} style={{ fontFamily: mono }} />
+                            <OfSwitch on={goalForm.reminderEnabled} onChange={(v) => setGoalForm({ ...goalForm, reminderEnabled: v })} label="Reminder before session" />
                           </div>
-                          <div style={{ flex: 1 }}>
-                            <div style={{ fontSize: 13, color: INK_FAINT, marginBottom: 5 }}>Time per session (min)</div>
-                            <TextField type="number" value={goalForm.sessionMinutes} onChange={(e) => setGoalForm({ ...goalForm, sessionMinutes: e.target.value })} style={{ width: "100%", fontFamily: mono }} />
-                          </div>
-                        </div>
-                        <div>
-                          <div style={{ fontSize: 13, color: INK_FAINT, marginBottom: 5 }}>Track activity on Daily tab as</div>
-                          <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
-                            <ChipButton label="OK / Done" active={goalForm.trackingType === "instant"} onClick={() => setGoalForm({ ...goalForm, trackingType: "instant" })} />
-                            <ChipButton label="Start / Stop Timer" active={goalForm.trackingType === "duration"} onClick={() => setGoalForm({ ...goalForm, trackingType: "duration" })} />
-                            <ChipButton label="Interval Reminder" active={goalForm.trackingType === "interval"} onClick={() => setGoalForm({ ...goalForm, trackingType: "interval" })} />
-                          </div>
-                        </div>
-                        {goalForm.trackingType === "duration" && (
-                          <div>
-                            <div style={{ fontSize: 13, color: INK_FAINT, marginBottom: 5 }}>Required duration (optional)</div>
-                            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "flex-end" }}>
-                              <div style={{ flex: "1 1 70px" }}>
-                                <TextField type="number" value={goalForm.requiredDurationValue} onChange={(e) => setGoalForm({ ...goalForm, requiredDurationValue: e.target.value })} style={{ width: "100%", fontFamily: mono }} />
+                          {goalForm.reminderEnabled && (
+                            <FL t="How early">
+                              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                                {[5, 10, 15, 30, 60].map((m) => <ChipButton key={m} label={m === 60 ? "1 hr" : `${m} min`} active={String(parseInt(goalForm.reminderMinutes) || "") === String(m)} onClick={() => setGoalForm({ ...goalForm, reminderMinutes: String(m) })} />)}
+                                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                                  <TextField type="number" min="1" aria-label="Custom minutes" value={goalForm.reminderMinutes} onChange={(e) => setGoalForm({ ...goalForm, reminderMinutes: e.target.value })} style={{ width: 76, fontFamily: mono, borderRadius: 980, textAlign: "center" }} />
+                                  <span style={{ fontSize: 12.5, color: INK_FAINT }}>min</span>
+                                </div>
                               </div>
-                              <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
-                                {["seconds", "minutes", "hours"].map((u) => (
-                                  <ChipButton key={u} label={u} active={goalForm.requiredDurationUnit === u} onClick={() => setGoalForm({ ...goalForm, requiredDurationUnit: u })} />
-                                ))}
-                              </div>
-                            </div>
-                          </div>
-                        )}
-                        {goalForm.trackingType === "interval" && (
-                          <>
-                            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "flex-end" }}>
-                              <div style={{ flex: "1 1 70px" }}>
-                                <div style={{ fontSize: 13, color: INK_FAINT, marginBottom: 5 }}>Every</div>
-                                <TextField type="number" value={goalForm.intervalValue} onChange={(e) => setGoalForm({ ...goalForm, intervalValue: e.target.value })} style={{ width: "100%", fontFamily: mono }} />
-                              </div>
-                              <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
-                                {["minutes", "hours"].map((u) => (
-                                  <ChipButton key={u} label={u} active={goalForm.periodUnit === u} onClick={() => setGoalForm({ ...goalForm, periodUnit: u })} />
-                                ))}
-                              </div>
-                            </div>
-                            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                              <div style={{ flex: "1 1 90px" }}>
-                                <div style={{ fontSize: 13, color: INK_FAINT, marginBottom: 5 }}>Amount</div>
-                                <TextField type="number" value={goalForm.intervalAmount} onChange={(e) => setGoalForm({ ...goalForm, intervalAmount: e.target.value })} style={{ width: "100%", fontFamily: mono }} />
-                              </div>
-                              <div style={{ flex: "0 1 70px" }}>
-                                <div style={{ fontSize: 13, color: INK_FAINT, marginBottom: 5 }}>Unit</div>
-                                <TextField value={goalForm.intervalUnit} onChange={(e) => setGoalForm({ ...goalForm, intervalUnit: e.target.value })} style={{ width: "100%" }} />
-                              </div>
-                            </div>
-                          </>
-                        )}
-                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "7px 0" }}>
-                          <div style={{ fontSize: 13, color: INK_FAINT }}>Reminder before session</div>
-                          <button type="button" onClick={() => setGoalForm({ ...goalForm, reminderEnabled: !goalForm.reminderEnabled })} style={{ background: goalForm.reminderEnabled ? "rgba(0,113,227,0.12)" : PANEL_2, border: `1px solid ${goalForm.reminderEnabled ? BRASS : LINE}`, borderRadius: 7, padding: "5px 8px", color: goalForm.reminderEnabled ? BRASS : INK_DIM, cursor: "pointer", fontSize: 13 }}>{goalForm.reminderEnabled ? "On" : "Off"}</button>
-                        </div>
-                        {goalForm.reminderEnabled && (
-                          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                            <TextField type="number" min="1" value={goalForm.reminderMinutes} onChange={(e) => setGoalForm({ ...goalForm, reminderMinutes: e.target.value })} style={{ width: 90, fontFamily: mono }} />
-                            <span style={{ fontSize: 13, color: INK_FAINT }}>minutes before</span>
-                          </div>
-                        )}
-                        <div>
-                          <div style={{ fontSize: 13, color: INK_FAINT, marginBottom: 5 }}>Notes / target outcome</div>
+                            </FL>
+                          )}
+                        </GoalSection>
+
+                        <GoalSection icon={Target} title="Notes" hint="Your target outcome">
                           <TextField placeholder="Example: Complete basic English conversation" value={goalForm.notes} onChange={(e) => setGoalForm({ ...goalForm, notes: e.target.value })} />
-                        </div>
+                        </GoalSection>
                       </>
                     )}
                     <FormBar saveLabel={editingGoalId ? "Save changes" : "Save goal"} onSave={addGoal} onCancel={cancelGoalForm} check={() => !goalForm.title.trim() ? "Enter a title to save" : ""} />
@@ -7961,9 +7965,11 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                     <Card style={{ marginBottom: 9 }}>
                       <FormHeader onBack={navBack(cancelRepaymentForm)}>{editingRepaymentId ? "Edit reminder" : "New reminder"}</FormHeader>
                       <div className="fx-form" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                        <Select value={repaymentForm.category} onChange={(e) => { const cat = e.target.value; setRepaymentForm({ ...blankRepaymentForm(), category: cat, frequency: cat === "Insurance Renewal" ? "Yearly" : "Monthly" }); }}>
-                          {REPAYMENT_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-                        </Select>
+                        <FL t="What is it for?">
+                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                            {REPAYMENT_CATEGORIES.map((c) => <ChipButton key={c} label={c} active={repaymentForm.category === c} onClick={() => { if (repaymentForm.category !== c) setRepaymentForm({ ...blankRepaymentForm(), category: c, frequency: c === "Insurance Renewal" ? "Yearly" : "Monthly" }); }} />)}
+                          </div>
+                        </FL>
                         <TextField placeholder={repaymentForm.category === "Bike Maintenance" ? "Bike name / nickname (optional)" : repaymentForm.category === "Insurance Renewal" ? "Insurer / Policy name" : "Lender / details (e.g. HDFC)"} value={repaymentForm.name} onChange={(e) => setRepaymentForm({ ...repaymentForm, name: e.target.value })} />
 
                         {(repaymentCategoryClass(repaymentForm.category) === "loan" || repaymentCategoryClass(repaymentForm.category) === "gold") && (
@@ -8103,13 +8109,12 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                             )}
                           </>
                         )}
-                        <div>
-                          <div style={{ fontSize: 13, color: INK_FAINT, marginBottom: 5 }}>Remind me before due date</div>
-                          <Select value={repaymentForm.reminderOffset} onChange={(e) => setRepaymentForm({ ...repaymentForm, reminderOffset: e.target.value })} style={{ width: "100%" }}>
-                            {REMINDER_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                          </Select>
-                        </div>
-                        <FL t="Remarks (optional)"><TextField placeholder="Remarks (optional)" value={repaymentForm.remarks} onChange={(e) => setRepaymentForm({ ...repaymentForm, remarks: e.target.value })} /></FL>
+                        <GoalSection icon={Bell} title="Remind me" hint="When to nudge you before the due date">
+                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                            {REMINDER_OPTIONS.map((o) => <ChipButton key={o.value} label={o.value === "none" ? "On the day" : o.label.replace(" before", "")} active={repaymentForm.reminderOffset === o.value} onClick={() => setRepaymentForm({ ...repaymentForm, reminderOffset: o.value })} />)}
+                          </div>
+                          <TextField placeholder="Remarks (optional)" value={repaymentForm.remarks} onChange={(e) => setRepaymentForm({ ...repaymentForm, remarks: e.target.value })} />
+                        </GoalSection>
                         <FormBar saveLabel={editingRepaymentId ? "Save changes" : "Save"} onSave={addRepayment} onCancel={cancelRepaymentForm} check={() => repaymentCategoryClass(repaymentForm.category) === "gold" && !(parseFloat(repaymentForm.loanAmount) > 0) ? "Enter the loan amount" : ""} />
                       </div>
                     </Card>
@@ -10554,9 +10559,16 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
             <>
               {catTab === "financegoals" && (
                 <>
-                  <div style={{ display: "flex", gap: 5, marginBottom: 9 }}>
-                    <ChipButton label="Goals" active={financeGoalView === "goals"} onClick={() => { setFinanceGoalView("goals"); setHistoryExpanded(false); }} />
-                    <ChipButton label="Reminder due" active={financeGoalView === "repayments"} onClick={() => { setFinanceGoalView("repayments"); setHistoryExpanded(false); }} />
+                  <div style={{ display: "flex", background: PANEL_2, borderRadius: 16, padding: 3, gap: 2, marginBottom: 12 }}>
+                    {[["goals", "Goals", categoryGoals.filter((g) => !g.done).length, Target], ["repayments", "Reminder due", repayments.filter((r) => !r.paid).length, Bell]].map(([k, l, n, TabIcon]) => {
+                      const on = financeGoalView === k;
+                      return (
+                        <button key={k} type="button" onClick={() => { setFinanceGoalView(k); setHistoryExpanded(false); }} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "center", gap: 7, border: "none", borderRadius: 13, padding: "10px 6px", fontSize: 14, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", background: on ? PANEL : "transparent", color: on ? INK : INK_FAINT, boxShadow: on ? "0 1px 4px rgba(0,0,0,.10)" : "none" }}>
+                          <TabIcon size={15} strokeWidth={2.3} />{l}
+                          {n > 0 && <span style={{ minWidth: 20, height: 20, borderRadius: 10, padding: "0 6px", background: on ? BRASS : PANEL, color: on ? "#fff" : INK_DIM, fontSize: 11.5, fontWeight: 800, display: "inline-flex", alignItems: "center", justifyContent: "center", fontFamily: mono }}>{n}</span>}
+                        </button>
+                      );
+                    })}
                   </div>
                 </>
               )}
@@ -10608,9 +10620,6 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
               })()}
               {catTab === "financegoals" && financeGoalView === "repayments" && (
                 <>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-                    <SectionLabel>Reminder due</SectionLabel>
-                  </div>
                   {showAddRepayment && !(editingRepaymentId && repayments.some((r) => r.id === editingRepaymentId && !r.paid)) && <AddFormOnly>{repaymentFormCard}</AddFormOnly>}
                   <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                     {sortedRepayments.filter((r) => !r.paid).map((r) => {
@@ -10622,43 +10631,42 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                       return (
                         <div key={r.id} ref={(el) => { repaymentCardRefs.current[r.id] = el; }}>
                         <Card>
-                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 6 }}>
-                            <div style={{ flex: 1, minWidth: 0 }}>
-                              <div style={{ fontSize: 16, fontWeight: 600, textDecoration: r.paid ? "line-through" : "none", color: r.paid ? INK_FAINT : INK }}>{r.name || r.category}{r.purpose ? ` \u00b7 ${r.purpose}` : ""}</div>
-                              <div style={{ fontSize: 13, color: INK_FAINT, marginTop: 3, fontFamily: mono, display: "flex", flexDirection: "column", gap: 2 }}>
-                                <span>{r.category}{cls === "gold" ? ` \u00b7 ${r.goldWeight || "?"}g${r.location ? ` \u00b7 ${r.location}` : ""}` : ""}{cls === "simple" && r.frequency ? ` \u00b7 ${r.frequency}${r.dueDayStart ? ` (day ${r.dueDayStart}${r.dueDayEnd ? `\u2013${r.dueDayEnd}` : ""})` : ""}` : ""}</span>
-                                {r.receivedDate && <span>Received {formatDMY(r.receivedDate)}</span>}
-                                {cls === "recharge" ? (
-                                  <span>Renews {r.dueDate ? formatDMY(r.dueDate) : "-"}</span>
-                                ) : r.dueDate ? (
-                                  <span style={{ color: overdue ? CORAL : INK_FAINT }}>Due {formatDMY(r.dueDate)}{overdue ? " \u00b7 overdue" : ""}</span>
-                                ) : null}
-                                {r.dueDate && !r.paid && (
-                                  <span>Reminder {(REMINDER_OPTIONS.find((o) => o.value === r.reminderOffset) || REMINDER_OPTIONS[3]).label.toLowerCase()}</span>
-                                )}
-                              </div>
-                            </div>
-                            <div style={{ display: "flex", gap: 5, alignItems: "center", flexShrink: 0 }}>
-                              {cls === "bike" ? (
-                                <button onClick={() => (bikeServiceForm?.repaymentId === r.id ? cancelBikeServiceForm() : openBikeServiceForm(r))} style={{ background: TEAL, border: "none", borderRadius: 7, padding: "6px 10px", color: "#FFFFFF", cursor: "pointer", fontSize: 13, fontWeight: 700 }}>{bikeServiceForm?.repaymentId === r.id ? "Cancel" : "Log Service"}</button>
-                              ) : (
-                                <>
-                                  <span style={{ fontFamily: mono, fontSize: 16, color: CORAL }}>{inr(r.amount)}</span>
-                                  {cls === "loan" ? (
-                                    r.paid ? (
-                                      <span style={{ fontSize: 13, color: TEAL, fontFamily: mono }}>Closed</span>
-                                    ) : (
-                                      <button onClick={() => payNextEmi(r.id)} style={{ background: TEAL, border: "none", borderRadius: 7, padding: "4px 8px", color: "#FFFFFF", cursor: "pointer", fontSize: 13, fontWeight: 600 }}>Pay EMI</button>
-                                    )
+                          {(() => {
+                            const dueTxt = r.dueDate ? formatDMY(r.dueDate) : "";
+                            const daysLeft = r.dueDate ? Math.round((new Date(r.dueDate) - new Date(today)) / 86400000) : null;
+                            const accent = overdue ? CORAL : BRASS;
+                            const pillBase = { borderRadius: 980, padding: "4px 10px", fontSize: 12, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 4, whiteSpace: "nowrap" };
+                            const remLabel = (REMINDER_OPTIONS.find((o) => o.value === r.reminderOffset) || REMINDER_OPTIONS[3]).label.toLowerCase();
+                            return (
+                              <>
+                                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                                  <span style={{ width: 42, height: 42, borderRadius: 14, background: hexA(overdue ? "#FF3B30" : BRASS_HEX, 0.13), display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Bell size={20} color={accent} strokeWidth={2.2} /></span>
+                                  <div style={{ flex: 1, minWidth: 0 }}>
+                                    <div style={{ fontSize: 16, fontWeight: 750, color: INK, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.name || r.category}{r.purpose ? ` \u00b7 ${r.purpose}` : ""}</div>
+                                    <div style={{ fontSize: 12.5, color: INK_FAINT, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.category}{cls === "gold" ? ` \u00b7 ${r.goldWeight || "?"}g${r.location ? ` \u00b7 ${r.location}` : ""}` : ""}{cls === "simple" && r.frequency ? ` \u00b7 ${r.frequency}${r.dueDayStart ? ` (day ${r.dueDayStart}${r.dueDayEnd ? `\u2013${r.dueDayEnd}` : ""})` : ""}` : ""}</div>
+                                  </div>
+                                  {cls !== "bike" && <div style={{ fontFamily: mono, fontSize: 17, fontWeight: 800, color: overdue ? CORAL : INK, flexShrink: 0 }}>{inr(r.amount)}</div>}
+                                </div>
+                                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10 }}>
+                                  {dueTxt && <span style={{ ...pillBase, background: overdue ? "rgba(255,59,48,0.12)" : PANEL_2, color: overdue ? CORAL : INK_DIM }}><CalendarDays size={12} />{cls === "recharge" ? "Renews " : overdue ? "Overdue \u00b7 " : "Due "}{dueTxt}{!overdue && daysLeft != null && daysLeft >= 0 && daysLeft <= 7 ? (daysLeft === 0 ? " \u00b7 today" : ` \u00b7 ${daysLeft}d left`) : ""}</span>}
+                                  {r.dueDate && !r.paid && <span style={{ ...pillBase, background: "rgba(0,113,227,0.10)", color: BRASS }}><Bell size={12} />{remLabel}</span>}
+                                  {r.receivedDate && <span style={{ ...pillBase, background: PANEL_2, color: INK_DIM }}>Received {formatDMY(r.receivedDate)}</span>}
+                                </div>
+                                <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 12 }}>
+                                  {cls === "bike" ? (
+                                    <button type="button" onClick={() => (bikeServiceForm?.repaymentId === r.id ? cancelBikeServiceForm() : openBikeServiceForm(r))} style={{ flex: 1, minHeight: 42, background: TEAL, border: "none", borderRadius: 980, color: "#FFFFFF", cursor: "pointer", fontSize: 14.5, fontWeight: 750, fontFamily: "inherit" }}>{bikeServiceForm?.repaymentId === r.id ? "Cancel" : "Log service"}</button>
+                                  ) : cls === "loan" ? (
+                                    r.paid ? <span style={{ flex: 1, fontSize: 14, color: TEAL, fontWeight: 700, fontFamily: mono }}>Closed</span>
+                                    : <button type="button" onClick={() => payNextEmi(r.id)} style={{ flex: 1, minHeight: 42, background: TEAL, border: "none", borderRadius: 980, color: "#FFFFFF", cursor: "pointer", fontSize: 14.5, fontWeight: 750, fontFamily: "inherit" }}>Pay EMI</button>
                                   ) : (
-                                    <button onClick={() => toggleRepaymentPaid(r.id)} style={{ width: 30, height: 30, borderRadius: 7, border: `1.5px solid ${r.paid ? BRASS : INK_FAINT}`, background: r.paid ? BRASS : "transparent", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 }}>{r.paid && <Check size={15} strokeWidth={3} color={BG} />}</button>
+                                    <button type="button" onClick={() => toggleRepaymentPaid(r.id)} style={{ flex: 1, minHeight: 42, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, background: r.paid ? PANEL_2 : BRASS, border: "none", borderRadius: 980, color: r.paid ? INK_DIM : "#FFFFFF", cursor: "pointer", fontSize: 14.5, fontWeight: 750, fontFamily: "inherit" }}><Check size={16} strokeWidth={3} />{r.paid ? "Paid" : "Mark as paid"}</button>
                                   )}
-                                </>
-                              )}
-                              <IconAction onClick={() => openEditRepayment(r)} title="Edit repayment"><Pencil size={15} /></IconAction>
-                              <IconAction onClick={() => deleteRepayment(r.id)} title="Delete repayment"><Trash2 size={15} /></IconAction>
-                            </div>
-                          </div>
+                                  <IconAction onClick={() => openEditRepayment(r)} title="Edit reminder"><Pencil size={16} /></IconAction>
+                                  <IconAction onClick={() => deleteRepayment(r.id)} title="Delete reminder"><Trash2 size={16} /></IconAction>
+                                </div>
+                              </>
+                            );
+                          })()}
                           {(cls === "gold" || cls === "loan") && (
                             <div style={{ marginTop: 8, borderTop: `1px solid ${LINE}`, paddingTop: 8, display: "flex", flexDirection: "column", gap: 2, fontSize: 13, color: INK_DIM, fontFamily: mono }}>
                               <div style={{ display: "flex", justifyContent: "space-between" }}><span>Loan amount</span><span>{inr(r.loanAmount)}</span></div>
@@ -10825,11 +10833,16 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                         </div>
                       </div>
                       {isFinanceGoalsTab && g.targetAmount > 0 && (
-                        <div style={{ marginTop: 8 }}>
-                          <ProgressBar pct={pct} color={TEAL} />
-                          <div style={{ display: "flex", justifyContent: "space-between", marginTop: 5, fontSize: 13, color: INK_DIM, fontFamily: mono }}>
-                            <span>{inr(allocated)} of {inr(g.targetAmount)} &middot; {pct}%{g.done ? " \u2014 closed" : pct >= 100 ? " \u2014 ready to close" : ` \u2014 ${inr(Math.max(0, g.targetAmount - allocated))} to go`}</span>
+                        <div style={{ marginTop: 12, background: PANEL_2, borderRadius: 16, padding: "12px 12px 10px" }}>
+                          <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 8 }}>
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontFamily: mono, fontSize: 22, fontWeight: 800, color: g.done || pct >= 100 ? TEAL : INK, lineHeight: 1.1 }}>{inr(allocated)}</div>
+                              <div style={{ fontSize: 12, color: INK_FAINT, marginTop: 3 }}>saved of <span style={{ fontFamily: mono, fontWeight: 700 }}>{inr(g.targetAmount)}</span></div>
+                            </div>
+                            <span style={{ fontFamily: mono, fontSize: 13, fontWeight: 800, color: pct >= 100 ? "#fff" : TEAL, background: pct >= 100 ? TEAL : "rgba(38,160,106,0.12)", borderRadius: 980, padding: "4px 10px" }}>{pct}%</span>
                           </div>
+                          <div style={{ marginTop: 10 }}><ProgressBar pct={pct} color={TEAL} /></div>
+                          <div style={{ marginTop: 7, fontSize: 12.5, fontWeight: 650, color: g.done ? INK_FAINT : pct >= 100 ? TEAL : INK_DIM }}>{g.done ? "Goal closed" : pct >= 100 ? "Target reached \u2014 ready to close" : `${inr(Math.max(0, g.targetAmount - allocated))} to go`}</div>
                         </div>
                       )}
                       {ROUTINE_CATEGORIES.includes(g.category) && selectedGoalId === g.id && (() => {
@@ -10850,10 +10863,10 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                             {span && (
                               <div>
                                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 7 }}>
-                                  {g.goalType && <span style={{ border: `1px solid ${LINE}`, borderRadius: 6, padding: "3px 6px", fontSize: 11, color: INK_DIM }}>{g.goalType}</span>}
-                                  <span style={{ border: `1px solid ${LINE}`, borderRadius: 6, padding: "3px 6px", fontSize: 11, color: INK_DIM }}>{g.frequency || "Daily"}</span>
-                                  {g.startTime && <span style={{ border: `1px solid ${LINE}`, borderRadius: 6, padding: "3px 6px", fontSize: 11, color: INK_DIM }}>{fmtTimeString12(g.startTime)}</span>}
-                                  {g.reminderEnabled && <span style={{ border: `1px solid ${LINE}`, borderRadius: 6, padding: "3px 6px", fontSize: 11, color: INK_DIM }}>Reminder {g.reminderMinutes || 15}m</span>}
+                                  {g.goalType && <span style={{ background: PANEL_2, borderRadius: 980, padding: "4px 10px", fontSize: 12, fontWeight: 600, color: INK_DIM }}>{g.goalType}</span>}
+                                  <span style={{ background: PANEL_2, borderRadius: 980, padding: "4px 10px", fontSize: 12, fontWeight: 600, color: INK_DIM }}>{g.frequency || "Daily"}</span>
+                                  {g.startTime && <span style={{ background: PANEL_2, borderRadius: 980, padding: "4px 10px", fontSize: 12, fontWeight: 600, color: INK_DIM, display: "inline-flex", alignItems: "center", gap: 4 }}><Clock size={12} />{fmtTimeString12(g.startTime)}</span>}
+                                  {g.reminderEnabled && <span style={{ background: "rgba(0,113,227,0.12)", borderRadius: 980, padding: "4px 10px", fontSize: 12, fontWeight: 700, color: BRASS, display: "inline-flex", alignItems: "center", gap: 4 }}><Bell size={12} />{g.reminderMinutes || 15} min before</span>}
                                 </div>
                                 {g.notes && <div style={{ fontSize: 13, color: INK_DIM, marginBottom: 7 }}>Target: {g.notes}</div>}
                               </div>
