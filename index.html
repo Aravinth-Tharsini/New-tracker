@@ -779,6 +779,7 @@ function computeRechargePlan(planAmount, durationValue, durationUnit, startDate)
   return { avgDailyCost: round(avgDailyCost), nextDate: addDays(startDate, days), days: Math.round(days) };
 }
 function inr(n) { return "₹" + Math.round(n).toLocaleString("en-IN"); }
+function money0(v) { return v < 0 ? "-" + inr(Math.abs(v)) : inr(v); }
 // ---- Clock format: 12-hour everywhere. Only Travel passes "24h" explicitly (chosen per trip). Stored times stay "HH:MM" / ISO. ----
 function useClockFormat() { return "12h"; }
 function fmtHMS(h, m, s, fmt) {
@@ -5972,6 +5973,7 @@ function LifeTracker() {
   const expensesUpToMonthByMethod = (mk, method) => Object.entries(dailyLogs).filter(([d]) => d.slice(0, 7) <= mk).reduce((s, [, log]) => s + (log.expenses || []).filter((e) => (e.paymentMethod || "online") === method).reduce((s2, e) => s2 + e.amount, 0), 0);
   const [financeMonth, setFinanceMonth] = useState(curMonth);
   const [showCashAdjust, setShowCashAdjust] = useState(false);
+  const [expandedRepay, setExpandedRepay] = useState({});
   const [adjAmount, setAdjAmount] = useState("");
   const [adjNote, setAdjNote] = useState("");
   const [adjMethod, setAdjMethod] = useState("cash");
@@ -10124,87 +10126,113 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
             <div className="planner-tab-enter">
 
           {catTab === "finance" && (() => {
-            const cumulativeOnline = budgetUpToMonth(financeMonth, "onlineBalance") - expensesUpToMonthByMethod(financeMonth, "online") - cashAdjUpToMonth(financeMonth, "online");
-            const cumulativeCash = budgetUpToMonth(financeMonth, "cashBalance") - expensesUpToMonthByMethod(financeMonth, "cash") - cashAdjUpToMonth(financeMonth);
             const currentOnline = budgetUpToMonth(curMonth, "onlineBalance") - expensesUpToMonthByMethod(curMonth, "online") - cashAdjUpToMonth(curMonth, "online");
-            const currentCash = budgetUpToMonth(curMonth, "cashBalance") - expensesUpToMonthByMethod(curMonth, "cash") - cashAdjUpToMonth(curMonth);
+            const currentCash = budgetUpToMonth(curMonth, "cashBalance") - expensesUpToMonthByMethod(curMonth, "cash") - cashAdjUpToMonth(curMonth, "cash");
             const adjList = (financeMonthly[curMonth]?.cashAdjustments || []).slice().reverse();
             const adjAmtNum = parseFloat(adjAmount) || 0;
-            return (
-              <Card style={{ marginBottom: 12 }}>
-                <SectionLabel>How Much I Have</SectionLabel>
-                {incomeNum > 0 && expensesNum >= incomeNum * 0.8 && (
-                  <div style={{ marginBottom: 10, padding: "9px 11px", borderRadius: 12, background: "rgba(220,70,70,0.10)", border: `1px solid ${CORAL}`, color: CORAL, fontSize: 13, fontWeight: 650, lineHeight: 1.4 }}>
-                    {expensesNum >= incomeNum
-                      ? `Budget exceeded: you've spent ${Math.round((expensesNum / incomeNum) * 100)}% of this month's budget.`
-                      : `Low balance: you've spent ${Math.round((expensesNum / incomeNum) * 100)}% of this month's budget.`}
-                  </div>
-                )}
-                <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
-                  <ChipButton label="Current Balance" active={financeViewTab === "balance"} onClick={() => setFinanceViewTab("balance")} />
-                  <ChipButton label="Monthly Budget" active={financeViewTab === "budget"} onClick={() => setFinanceViewTab("budget")} />
+            const totalNow = currentOnline + currentCash;
+            const usedPct = incomeNum > 0 ? Math.round((expensesNum / incomeNum) * 100) : 0;
+            const money = (v) => (v < 0 ? `-${inr(Math.abs(v))}` : inr(v));
+            const tone = (v) => (v >= 0 ? TEAL : CORAL);
+            const barColor = usedPct >= 100 ? CORAL : usedPct >= 80 ? "#F59E0B" : TEAL;
+            const openAdjust = (m) => { setAdjMethod(m); setShowCashAdjust(true); };
+            const fm = financeMonthly[financeMonth] || {};
+            const ell = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
+            const tile = (m, label, Icon, hex, val) => (
+              <div key={m} style={{ flex: "1 1 0", minWidth: 0, background: hexA(hex, 0.09), borderRadius: 18, padding: "12px 12px 10px" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <span style={{ width: 28, height: 28, borderRadius: 9, background: hexA(hex, 0.18), display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Icon size={15} color={hex} strokeWidth={2.3} /></span>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: INK_DIM, ...ell }}>{label}</span>
                 </div>
-                {financeViewTab === "budget" && (
-                  <div style={{ display: "flex", gap: 8, marginBottom: 9, flexWrap: "wrap" }}>
-                    <div style={{ flex: "1 1 120px", display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
-                      <div style={{ fontSize: 13, color: INK_FAINT, marginBottom: 5 }}>Month</div>
-                      <Select value={financeMonth} onChange={(e) => setFinanceMonth(e.target.value)} style={{ width: "100%" }}>
-                        {last12Months.map((m) => <option key={m.mk} value={m.mk}>{monthLabel(m.mk)}</option>)}
-                      </Select>
-                    </div>
-                  </div>
-                )}
+                <div style={{ fontFamily: mono, fontSize: 19, fontWeight: 800, color: tone(val), marginTop: 8, ...ell }}>{money(val)}</div>
+                <button onClick={() => openAdjust(m)} style={{ marginTop: 6, background: "transparent", border: "none", padding: 0, color: hex, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>Adjust</button>
+              </div>
+            );
+            return (
+              <Card style={{ marginBottom: 14, padding: "16px 16px 16px", borderRadius: 26 }}>
+                <div style={{ display: "flex", background: PANEL_2, borderRadius: 14, padding: 3, marginBottom: 14 }}>
+                  {[["balance", "Balance"], ["budget", "Monthly budget"]].map(([k, l]) => (
+                    <button key={k} onClick={() => setFinanceViewTab(k)} style={{ flex: 1, border: "none", borderRadius: 11, padding: "9px 8px", fontSize: 13.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", background: financeViewTab === k ? PANEL : "transparent", color: financeViewTab === k ? INK : INK_FAINT, boxShadow: financeViewTab === k ? "0 1px 4px rgba(0,0,0,.10)" : "none" }}>{l}</button>
+                  ))}
+                </div>
 
                 {financeViewTab === "budget" ? (
                   <>
-                    <div style={{ fontSize: 12, color: INK_FAINT, lineHeight: 1.4, marginBottom: 9 }}>Set the Available Amount you're budgeting for {monthLabel(financeMonth)}. Switch to Current Balance to see what's actually left after expenses.</div>
-                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                      <div style={{ flex: "1 1 140px", display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
-                        <div style={{ fontSize: 13, color: INK_FAINT, marginBottom: 5, display: "flex", alignItems: "center", gap: 5 }}><CreditCard size={13} /> Online / Account Balance</div>
-                        <TextField type="number" value={financeMonthly[financeMonth]?.onlineBalance ?? ""} onChange={(e) => setFinanceBalanceField(financeMonth, "onlineBalance", e.target.value)} placeholder="20000" style={{ width: "100%", fontFamily: mono }} />
+                    <div style={{ fontSize: 12, color: INK_FAINT, marginBottom: 5, fontWeight: 650 }}>Month</div>
+                    <Select value={financeMonth} onChange={(e) => setFinanceMonth(e.target.value)} style={{ width: "100%" }}>
+                      {last12Months.map((m) => <option key={m.mk} value={m.mk}>{monthLabel(m.mk)}</option>)}
+                    </Select>
+                    <div style={{ display: "flex", gap: 10, marginTop: 12 }}>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: 12, color: INK_FAINT, marginBottom: 5, display: "flex", alignItems: "center", gap: 5, fontWeight: 650 }}><CreditCard size={13} /> Online</div>
+                        <TextField type="number" value={fm.onlineBalance ?? ""} onChange={(e) => setFinanceBalanceField(financeMonth, "onlineBalance", e.target.value)} placeholder="20000" style={{ width: "100%", fontFamily: mono }} />
                       </div>
-                      <div style={{ flex: "1 1 140px", display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
-                        <div style={{ fontSize: 13, color: INK_FAINT, marginBottom: 5, display: "flex", alignItems: "center", gap: 5 }}><Wallet size={13} /> Physical / Cash Balance</div>
-                        <TextField type="number" value={financeMonthly[financeMonth]?.cashBalance ?? ""} onChange={(e) => setFinanceBalanceField(financeMonth, "cashBalance", e.target.value)} placeholder="10000" style={{ width: "100%", fontFamily: mono }} />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: 12, color: INK_FAINT, marginBottom: 5, display: "flex", alignItems: "center", gap: 5, fontWeight: 650 }}><Wallet size={13} /> Cash</div>
+                        <TextField type="number" value={fm.cashBalance ?? ""} onChange={(e) => setFinanceBalanceField(financeMonth, "cashBalance", e.target.value)} placeholder="10000" style={{ width: "100%", fontFamily: mono }} />
                       </div>
                     </div>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 14, paddingTop: 12, borderTop: `1px solid ${LINE}` }}>
+                      <span style={{ fontSize: 13, color: INK_DIM, fontWeight: 600 }}>Budget for {monthLabel(financeMonth)}</span>
+                      <span style={{ fontFamily: mono, fontSize: 18, fontWeight: 800, color: INK }}>{inr((parseFloat(fm.onlineBalance) || 0) + (parseFloat(fm.cashBalance) || 0))}</span>
+                    </div>
+                    <div style={{ fontSize: 12, color: INK_FAINT, lineHeight: 1.4, marginTop: 8 }}>Whatever is left each month carries forward into Balance automatically.</div>
                   </>
                 ) : (
-                  <div style={{ borderTop: `1px solid ${LINE}`, paddingTop: 10, display: "flex", flexDirection: "column", gap: 5 }}>
-                    <div style={{ fontSize: 12, color: INK_FAINT, lineHeight: 1.4, marginBottom: 4 }}>
-                      Automatic &middot; carries forward what was left after {monthLabel(curMonth)}'s expenses and savings, plus this month's Available Amount.
+                  <>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: 12, color: INK_FAINT, fontWeight: 650 }}>Total available</div>
+                        <div style={{ fontFamily: mono, fontSize: 32, fontWeight: 800, color: tone(totalNow), letterSpacing: "-0.02em", lineHeight: 1.1, marginTop: 3 }}>{money(totalNow)}</div>
+                      </div>
+                      <span style={{ flexShrink: 0, fontSize: 12, fontWeight: 700, color: INK_DIM, background: PANEL_2, borderRadius: 99, padding: "4px 11px" }}>{monthLabel(curMonth)}</span>
                     </div>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <span style={{ fontSize: 14, color: INK_FAINT, display: "flex", alignItems: "center", gap: 5 }}><CreditCard size={13} /> Online / Account Balance</span>
-                      <span style={{ fontFamily: mono, fontSize: 16, fontWeight: 700, color: currentOnline >= 0 ? TEAL : CORAL }}>{currentOnline < 0 ? `-${inr(Math.abs(currentOnline))}` : inr(currentOnline)}</span>
-                    </div>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderTop: `1px solid ${LINE}`, paddingTop: 6, marginTop: 2 }}>
-                      <span style={{ fontSize: 14, color: INK_FAINT, display: "flex", alignItems: "center", gap: 5 }}><Wallet size={13} /> Physical / Cash Balance</span>
-                      <span style={{ fontFamily: mono, fontSize: 16, fontWeight: 700, color: currentCash >= 0 ? TEAL : CORAL }}>{currentCash < 0 ? `-${inr(Math.abs(currentCash))}` : inr(currentCash)}</span>
-                    </div>
-                    <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                      <button onClick={() => setShowCashAdjust((v) => !v)} style={{ display: "flex", alignItems: "center", gap: 5, background: showCashAdjust ? "rgba(0,113,227,0.10)" : "transparent", border: `1px solid ${showCashAdjust ? BRASS : LINE}`, color: showCashAdjust ? BRASS : INK_DIM, borderRadius: 980, padding: "5px 12px", fontSize: 13, fontWeight: 650, cursor: "pointer", fontFamily: "inherit" }}><Wallet size={13} /> {showCashAdjust ? "Close" : "Adjust balance"}</button>
-                    </div>
-                    {showCashAdjust && (
-                      <div style={{ background: PANEL_2, borderRadius: 16, padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
-                        <div style={{ fontSize: 12, color: INK_FAINT, lineHeight: 1.4 }}>Reduce a balance by money given, lost or used outside the app. This is not counted as an expense.</div>
-                        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                          <ChipButton label="Physical / Cash" active={adjMethod === "cash"} onClick={() => setAdjMethod("cash")} />
-                          <ChipButton label="Online / Account" active={adjMethod === "online"} onClick={() => setAdjMethod("online")} />
+
+                    {incomeNum > 0 ? (
+                      <div style={{ marginTop: 14 }}>
+                        <ProgressBar pct={usedPct} color={barColor} />
+                        <div style={{ display: "flex", justifyContent: "space-between", marginTop: 6, fontSize: 12.5, color: INK_DIM }}>
+                          <span>Spent {inr(expensesNum)} of {inr(incomeNum)}</span>
+                          <span style={{ fontWeight: 700, color: barColor }}>{usedPct}%</span>
                         </div>
-                        <TextField type="number" value={adjAmount} onChange={(e) => setAdjAmount(e.target.value)} placeholder="Amount to reduce" style={{ width: "100%", fontFamily: mono }} />
-                        <TextField value={adjNote} onChange={(e) => setAdjNote(e.target.value)} placeholder="Reason (optional)" style={{ width: "100%" }} />
+                        {expensesNum >= incomeNum * 0.8 && (
+                          <div style={{ marginTop: 8, fontSize: 12.5, fontWeight: 650, color: usedPct >= 100 ? CORAL : "#B76E00" }}>{usedPct >= 100 ? "Budget exceeded for this month." : "Running low on this month's budget."}</div>
+                        )}
+                      </div>
+                    ) : (
+                      <button onClick={() => { setFinanceMonth(curMonth); setFinanceViewTab("budget"); }} style={{ marginTop: 12, background: "transparent", border: `1px dashed ${LINE}`, borderRadius: 14, padding: "10px 12px", width: "100%", fontSize: 13, color: BRASS, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>Set this month's budget to track spending</button>
+                    )}
+
+                    <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
+                      {tile("online", "Online", CreditCard, BRASS_HEX, currentOnline)}
+                      {tile("cash", "Cash", Wallet, "#F59E0B", currentCash)}
+                    </div>
+
+                    {showCashAdjust && (
+                      <div style={{ background: PANEL_2, borderRadius: 18, padding: 12, display: "flex", flexDirection: "column", gap: 8, marginTop: 12 }}>
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                          <span style={{ fontSize: 14.5, fontWeight: 750, color: INK, fontFamily: disp }}>Adjust balance</span>
+                          <button onClick={() => setShowCashAdjust(false)} title="Close" style={{ background: "transparent", border: "none", color: INK_FAINT, cursor: "pointer", padding: 2, display: "flex" }}><X size={18} /></button>
+                        </div>
+                        <div style={{ fontSize: 12, color: INK_FAINT, lineHeight: 1.4 }}>Reduce a balance by money given, lost or used outside the app. It is not counted as an expense.</div>
+                        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                          <ChipButton label="Cash" active={adjMethod === "cash"} onClick={() => setAdjMethod("cash")} />
+                          <ChipButton label="Online" active={adjMethod === "online"} onClick={() => setAdjMethod("online")} />
+                        </div>
+                        <TextField type="number" value={adjAmount} onChange={(e) => setAdjAmount(e.target.value)} placeholder="Amount to reduce" style={{ width: "100%", fontFamily: mono, background: PANEL }} />
+                        <TextField value={adjNote} onChange={(e) => setAdjNote(e.target.value)} placeholder="Reason (optional)" style={{ width: "100%", background: PANEL }} />
                         {adjAmtNum > (adjMethod === "online" ? currentOnline : currentCash) && adjAmtNum > 0 && <div style={{ fontSize: 12, color: CORAL, fontWeight: 600 }}>This is more than your current {adjMethod === "online" ? "online" : "cash"} balance.</div>}
                         <button onClick={addCashAdjustment} disabled={!(adjAmtNum > 0)} style={{ border: "none", borderRadius: 12, padding: "11px 14px", fontSize: 14.5, fontWeight: 750, fontFamily: "inherit", cursor: adjAmtNum > 0 ? "pointer" : "default", background: adjAmtNum > 0 ? BRASS : PANEL, color: adjAmtNum > 0 ? "#fff" : INK_FAINT }}>Reduce {adjMethod === "online" ? "online balance" : "cash"}{adjAmtNum > 0 ? ` by ${inr(adjAmtNum)}` : ""}</button>
                       </div>
                     )}
+
                     {adjList.length > 0 && (
-                      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 12 }}>
                         <div style={{ fontSize: 12, color: INK_FAINT, fontWeight: 700 }}>Adjustments · {monthLabel(curMonth)}</div>
                         {adjList.map((a) => (
-                          <div key={a.id} style={{ display: "flex", alignItems: "center", gap: 8, background: PANEL_2, borderRadius: 10, padding: "6px 10px" }}>
+                          <div key={a.id} style={{ display: "flex", alignItems: "center", gap: 8, background: PANEL_2, borderRadius: 12, padding: "7px 10px" }}>
                             <div style={{ flex: 1, minWidth: 0 }}>
-                              <div style={{ fontSize: 13, color: INK, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{(a.method === "online" ? "Online" : "Cash") + (a.note ? " · " + a.note : "")}</div>
+                              <div style={{ fontSize: 13, color: INK, fontWeight: 600, ...ell }}>{(a.method === "online" ? "Online" : "Cash") + (a.note ? " · " + a.note : "")}</div>
                               <div style={{ fontSize: 11, color: INK_FAINT }}>{formatDMY(a.date)}</div>
                             </div>
                             <span style={{ fontFamily: mono, fontSize: 14, fontWeight: 700, color: CORAL }}>-{inr(a.amount)}</span>
@@ -10213,11 +10241,7 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                         ))}
                       </div>
                     )}
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderTop: `1px solid ${LINE}`, paddingTop: 8, marginTop: 3 }}>
-                      <span style={{ fontSize: 14.5, color: INK, fontWeight: 700 }}>Total</span>
-                      <span style={{ fontFamily: mono, fontSize: 21, fontWeight: 750, color: (currentOnline + currentCash) >= 0 ? TEAL : CORAL }}>{(currentOnline + currentCash) < 0 ? `-${inr(Math.abs(currentOnline + currentCash))}` : inr(currentOnline + currentCash)}</span>
-                    </div>
-                  </div>
+                  </>
                 )}
               </Card>
             );
@@ -10532,98 +10556,125 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
             </>
           ) : (
             <>
-              {catTab === "financegoals" && (
-                <>
-                  <div style={{ display: "flex", gap: 5, marginBottom: 9 }}>
-                    <ChipButton label="Goals" active={financeGoalView === "goals"} onClick={() => { setFinanceGoalView("goals"); setHistoryExpanded(false); }} />
-                    <ChipButton label="Reminder due" active={financeGoalView === "repayments"} onClick={() => { setFinanceGoalView("repayments"); setHistoryExpanded(false); }} />
+              {catTab === "financegoals" && (() => {
+                const activeGoals = categoryGoals.filter((g) => !g.done);
+                const pendingReps = sortedRepayments.filter((r) => !r.paid);
+                const overdueReps = pendingReps.filter((r) => r.dueDate && r.dueDate < today);
+                const withTarget = activeGoals.filter((g) => (Number(g.targetAmount) || 0) > 0);
+                const tgtSum = withTarget.reduce((sum, g) => sum + (Number(g.targetAmount) || 0), 0);
+                const savedSum = withTarget.reduce((sum, g) => sum + Math.min(financeAllocations[g.id] || 0, Number(g.targetAmount) || 0), 0);
+                const sumPct = tgtSum > 0 ? Math.min(100, Math.round((savedSum / tgtSum) * 100)) : 0;
+                const readyCount = withTarget.filter((g) => (financeAllocations[g.id] || 0) >= (Number(g.targetAmount) || 0)).length;
+                const dueTotal = pendingReps.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+                const histCount = financeHistoryGoals.length + financeHistoryRepayments.length + financeHistoryExpenses.length;
+                const stat = (label, value, color) => (
+                  <div style={{ flex: "1 1 0", minWidth: 0, textAlign: "center" }}>
+                    <div style={{ fontFamily: mono, fontSize: 18, fontWeight: 800, color: color || INK, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{value}</div>
+                    <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 2, fontWeight: 650 }}>{label}</div>
                   </div>
-                </>
-              )}
-              {catTab === "finance" && (
-                <>
-                  {financeHistoryExpenses.length > 0 && (
-                    <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 4 }}>
-                      <button onClick={() => setHistoryExpanded((v) => !v)} title={historyExpanded ? "Hide history" : "View history"} aria-label={historyExpanded ? "Hide history" : "View history"} style={{ display: "flex", alignItems: "center", gap: 5, background: historyExpanded ? PANEL_2 : "transparent", border: `1px solid ${historyExpanded ? TEAL : LINE}`, color: historyExpanded ? TEAL : INK_DIM, borderRadius: 8, padding: "6px 10px", fontSize: 14, cursor: "pointer", fontWeight: 700 }}>
-                        <History size={16} /> <span>History</span>
-                      </button>
+                );
+                return (
+                  <>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+                      <div style={{ flex: 1, display: "flex", background: PANEL_2, borderRadius: 14, padding: 3 }}>
+                        {[["goals", "Goals", activeGoals.length], ["repayments", "Reminders", pendingReps.length]].map(([k, l, n]) => (
+                          <button key={k} onClick={() => { setFinanceGoalView(k); setHistoryExpanded(false); }} style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, border: "none", borderRadius: 11, padding: "9px 8px", fontSize: 13.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", background: financeGoalView === k ? PANEL : "transparent", color: financeGoalView === k ? INK : INK_FAINT, boxShadow: financeGoalView === k ? "0 1px 4px rgba(0,0,0,.10)" : "none" }}>
+                            {l}{n > 0 && <span style={{ fontSize: 11, fontWeight: 800, color: financeGoalView === k ? BRASS : INK_FAINT, background: financeGoalView === k ? hexA(BRASS, 0.12) : "transparent", borderRadius: 99, padding: "0 7px" }}>{n}</span>}
+                          </button>
+                        ))}
+                      </div>
+                      {histCount > 0 && (
+                        <button onClick={() => setHistoryExpanded((v) => !v)} title={historyExpanded ? "Hide history" : "View history"} aria-label={historyExpanded ? "Hide history" : "View history"} style={{ width: 40, height: 40, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: historyExpanded ? PANEL_2 : "transparent", border: `1px solid ${historyExpanded ? TEAL : LINE}`, color: historyExpanded ? TEAL : INK_DIM, borderRadius: 14, cursor: "pointer" }}><History size={18} /></button>
+                      )}
                     </div>
-                  )}
-                </>
-              )}
-              {catTab === "finance" && (
-                <>
-                  <div style={{ marginBottom: 12 }}>
-                    <SectionLabel>Today's Expenses</SectionLabel>
-                  </div>
-
-                  {(() => {
-                    const expenseItems = [...todayLog.expenses].sort((a, b) => (b.time || "").localeCompare(a.time || "")).map((e) => ({ ...e, date: today }));
-                    return expenseItems.length > 0 ? (
-                      <div style={{ display: "grid", gap: 10 }}>
-                        {expenseItems.map((item, index) => {
-                          const category = item?.group || "General";
-                          const title = item?.subcategory || category || "Expense";
-                          const detail = item?.vendor || item?.remarks || category;
-                          const dateTime = formatDMY(item?.date) + (item?.time ? " · " + fmtTime(item?.time) : "");
-                          return (
-                            <div key={item?.id || index} style={{
-                              padding: "12px",
-                              border: `1px solid ${LINE}`,
-                              borderRadius: 14,
-                              background: PANEL,
-                              boxShadow: "0 2px 8px rgba(0,0,0,.03)"
-                            }}>
-                              <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
-                                <div style={{
-                                  width: 42, height: 42, borderRadius: 12, flex: "0 0 42px",
-                                  display: "grid", placeItems: "center",
-                                  background: PANEL_2, border: `1px solid ${LINE}`, color: BRASS
-                                }}>
-                                  <Receipt size={21} />
-                                </div>
-
-                                <div style={{ flex: 1, minWidth: 0 }}>
-                                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
-                                    <div style={{ minWidth: 0 }}>
-                                      <div style={{ fontWeight: 750, fontSize: 17, color: INK, lineHeight: 1.2 }}>
-                                        {title}
-                                      </div>
-                                      {detail && detail !== title && (
-                                        <div style={{ fontSize: 12, color: INK_DIM, marginTop: 3, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                                          {detail}
-                                        </div>
-                                      )}
-                                    </div>
-                                    <div style={{ fontFamily: mono, fontWeight: 800, fontSize: 17, color: BRASS, whiteSpace: "nowrap" }}>
-                                      {inr(item?.amount || 0)}
-                                    </div>
-                                  </div>
-
-                                  <div style={{ display: "flex", alignItems: "center", gap: 5, marginTop: 7, fontSize: 12, color: INK_FAINT }}>
-                                    <Clock size={13} />
-                                    <span>{dateTime}</span>
-                                  </div>
+                    {financeGoalView === "goals" ? (
+                      <Card style={{ padding: "16px 18px", borderRadius: 22, marginBottom: 12 }}>
+                        {withTarget.length > 0 ? (
+                          <>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 8 }}>
+                              <div style={{ minWidth: 0 }}>
+                                <div style={{ fontSize: 12, color: INK_FAINT, fontWeight: 650 }}>Saved toward goals</div>
+                                <div style={{ marginTop: 3, display: "flex", alignItems: "baseline", gap: 6, flexWrap: "wrap" }}>
+                                  <span style={{ fontFamily: mono, fontSize: 26, fontWeight: 800, color: INK, letterSpacing: "-0.02em" }}>{inr(savedSum)}</span>
+                                  <span style={{ fontSize: 13, color: INK_FAINT }}>of {inr(tgtSum)}</span>
                                 </div>
                               </div>
+                              <span style={{ fontSize: 12.5, fontWeight: 800, color: sumPct >= 100 ? TEAL : BRASS, background: sumPct >= 100 ? "rgba(52,199,89,0.14)" : hexA(BRASS, 0.12), borderRadius: 99, padding: "4px 11px" }}>{sumPct}%</span>
+                            </div>
+                            <div style={{ marginTop: 12 }}><ProgressBar pct={sumPct} color={sumPct >= 100 ? TEAL : BRASS} /></div>
+                            <div style={{ display: "flex", marginTop: 14, paddingTop: 12, borderTop: `1px solid ${LINE}` }}>
+                              {stat("Active goals", activeGoals.length)}
+                              {stat("Ready to close", readyCount, readyCount ? TEAL : INK)}
+                              {stat("Savings pool", money0(financeBalanceAvailable))}
+                            </div>
+                          </>
+                        ) : (
+                          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                            <span style={{ width: 40, height: 40, borderRadius: 13, background: hexA(BRASS, 0.10), display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Target size={20} color={BRASS} /></span>
+                            <div style={{ fontSize: 13.5, color: INK_DIM, lineHeight: 1.45 }}>Add a goal with a target amount and your savings progress will show up here.</div>
+                          </div>
+                        )}
+                      </Card>
+                    ) : (
+                      <Card style={{ padding: "16px 18px", borderRadius: 22, marginBottom: 12 }}>
+                        <div style={{ display: "flex" }}>
+                          {stat("Pending", pendingReps.length)}
+                          {stat("Overdue", overdueReps.length, overdueReps.length ? CORAL : INK)}
+                          {stat("Total due", inr(dueTotal))}
+                        </div>
+                      </Card>
+                    )}
+                  </>
+                );
+              })()}
+              {catTab === "finance" && (() => {
+                const items = [...todayLog.expenses].sort((a, b) => (b.time || "").localeCompare(a.time || ""));
+                const todayTotal = items.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+                return (
+                  <>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, margin: "2px 2px 10px" }}>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: 16, fontWeight: 800, color: INK, fontFamily: disp }}>Today's expenses</div>
+                        <div style={{ fontSize: 12.5, color: INK_FAINT, marginTop: 1 }}>{items.length ? `${items.length} item${items.length === 1 ? "" : "s"} · ${inr(todayTotal)}` : "Nothing logged yet"}</div>
+                      </div>
+                      {financeHistoryExpenses.length > 0 && (
+                        <button onClick={() => setHistoryExpanded((v) => !v)} title={historyExpanded ? "Hide history" : "View history"} aria-label={historyExpanded ? "Hide history" : "View history"} style={{ display: "flex", alignItems: "center", gap: 5, flexShrink: 0, background: historyExpanded ? PANEL_2 : "transparent", border: `1px solid ${historyExpanded ? TEAL : LINE}`, color: historyExpanded ? TEAL : INK_DIM, borderRadius: 980, padding: "6px 12px", fontSize: 13.5, cursor: "pointer", fontWeight: 700, fontFamily: "inherit" }}>
+                          <History size={15} /> <span>History</span>
+                        </button>
+                      )}
+                    </div>
+                    {items.length > 0 ? (
+                      <Card style={{ padding: "2px 14px", borderRadius: 22 }}>
+                        {items.map((item, index) => {
+                          const category = item?.group || "General";
+                          const title = item?.subcategory || category || "Expense";
+                          const detail = item?.vendor || item?.remarks || (item?.subcategory ? category : "");
+                          const isCash = (item?.paymentMethod || "online") === "cash";
+                          const hex = isCash ? "#F59E0B" : BRASS_HEX;
+                          const MIcon = isCash ? Wallet : CreditCard;
+                          return (
+                            <div key={item?.id || index} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: index < items.length - 1 ? `1px solid ${LINE}` : "none" }}>
+                              <span style={{ width: 40, height: 40, borderRadius: 13, background: hexA(hex, 0.13), display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><MIcon size={19} color={hex} strokeWidth={2.2} /></span>
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ fontSize: 15, fontWeight: 700, color: INK, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</div>
+                                <div style={{ fontSize: 12, color: INK_FAINT, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{isCash ? "Cash" : "Online"}{item?.time ? ` · ${fmtTime(item.time)}` : ""}{detail && detail !== title ? ` · ${detail}` : ""}</div>
+                              </div>
+                              <div style={{ fontFamily: mono, fontWeight: 800, fontSize: 16, color: INK, whiteSpace: "nowrap" }}>{inr(item?.amount || 0)}</div>
                             </div>
                           );
                         })}
-                      </div>
+                      </Card>
                     ) : (
-                      <div style={{ padding: "18px 12px", border: `1px dashed ${LINE}`, borderRadius: 12, color: INK_FAINT, fontSize: 14, textAlign: "center" }}>
-                        <Receipt size={20} style={{ marginBottom: 5 }} /><br />
-                        No expenses logged today
+                      <div style={{ padding: "26px 16px", border: `1px dashed ${LINE}`, borderRadius: 22, color: INK_FAINT, fontSize: 14, textAlign: "center", lineHeight: 1.5 }}>
+                        <Receipt size={22} style={{ marginBottom: 6 }} /><br />
+                        No expenses logged today<br /><span style={{ fontSize: 12.5 }}>Tap + to add one.</span>
                       </div>
-                    );
-                  })()}
-                </>
-              )}
+                    )}
+                  </>
+                );
+              })()}
               {catTab === "financegoals" && financeGoalView === "repayments" && (
                 <>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-                    <SectionLabel>Reminder due</SectionLabel>
-                  </div>
                   {showAddRepayment && !(editingRepaymentId && repayments.some((r) => r.id === editingRepaymentId && !r.paid)) && <AddFormOnly>{repaymentFormCard}</AddFormOnly>}
                   <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                     {sortedRepayments.filter((r) => !r.paid).map((r) => {
@@ -10634,45 +10685,57 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                       }
                       return (
                         <div key={r.id} ref={(el) => { repaymentCardRefs.current[r.id] = el; }}>
-                        <Card>
-                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 6 }}>
+                        <Card style={{ padding: "14px 16px", borderRadius: 22 }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                            {(() => {
+                              const RI = cls === "loan" ? CreditCard : cls === "gold" ? Coins : cls === "recharge" ? Smartphone : cls === "bike" ? Bike : Receipt;
+                              const rc = overdue ? "#FF3B30" : cls === "loan" ? "#8B5CF6" : cls === "gold" ? "#E5A100" : cls === "recharge" ? "#0EA5E9" : cls === "bike" ? "#F97316" : "#0071E3";
+                              return <span style={{ width: 40, height: 40, borderRadius: 13, background: hexA(rc, 0.13), display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><RI size={20} color={rc} strokeWidth={2.2} /></span>;
+                            })()}
                             <div style={{ flex: 1, minWidth: 0 }}>
-                              <div style={{ fontSize: 16, fontWeight: 600, textDecoration: r.paid ? "line-through" : "none", color: r.paid ? INK_FAINT : INK }}>{r.name || r.category}{r.purpose ? ` \u00b7 ${r.purpose}` : ""}</div>
-                              <div style={{ fontSize: 13, color: INK_FAINT, marginTop: 3, fontFamily: mono, display: "flex", flexDirection: "column", gap: 2 }}>
-                                <span>{r.category}{cls === "gold" ? ` \u00b7 ${r.goldWeight || "?"}g${r.location ? ` \u00b7 ${r.location}` : ""}` : ""}{cls === "simple" && r.frequency ? ` \u00b7 ${r.frequency}${r.dueDayStart ? ` (day ${r.dueDayStart}${r.dueDayEnd ? `\u2013${r.dueDayEnd}` : ""})` : ""}` : ""}</span>
-                                {r.receivedDate && <span>Received {formatDMY(r.receivedDate)}</span>}
-                                {cls === "recharge" ? (
-                                  <span>Renews {r.dueDate ? formatDMY(r.dueDate) : "-"}</span>
-                                ) : r.dueDate ? (
-                                  <span style={{ color: overdue ? CORAL : INK_FAINT }}>Due {formatDMY(r.dueDate)}{overdue ? " \u00b7 overdue" : ""}</span>
-                                ) : null}
-                                {r.dueDate && !r.paid && (
-                                  <span>Reminder {(REMINDER_OPTIONS.find((o) => o.value === r.reminderOffset) || REMINDER_OPTIONS[3]).label.toLowerCase()}</span>
-                                )}
+                              <div style={{ fontSize: 15.5, fontWeight: 700, color: INK, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.name || r.category}{r.purpose ? ` \u00b7 ${r.purpose}` : ""}</div>
+                              <div style={{ fontSize: 12.5, color: INK_FAINT, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.category}{cls === "gold" ? ` \u00b7 ${r.goldWeight || "?"}g${r.location ? ` \u00b7 ${r.location}` : ""}` : ""}{cls === "simple" && r.frequency ? ` \u00b7 ${r.frequency}${r.dueDayStart ? ` (day ${r.dueDayStart}${r.dueDayEnd ? `\u2013${r.dueDayEnd}` : ""})` : ""}` : ""}</div>
+                            </div>
+                            {cls !== "bike" && <div style={{ fontFamily: mono, fontSize: 16, fontWeight: 800, color: CORAL, whiteSpace: "nowrap" }}>{inr(r.amount)}</div>}
+                          </div>
+                          {(r.dueDate || r.receivedDate) && (
+                            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
+                              {r.dueDate && (() => {
+                                const dl = Math.round((new Date(r.dueDate + "T00:00:00") - new Date(today + "T00:00:00")) / 86400000);
+                                const word = cls === "recharge" ? "Renews" : "Due";
+                                const txt = overdue ? `Overdue \u00b7 ${formatDMY(r.dueDate)}` : dl === 0 ? `${word} today` : dl === 1 ? `${word} tomorrow` : `${word} ${formatDMY(r.dueDate)} \u00b7 in ${dl} days`;
+                                const soon = !overdue && dl <= 3;
+                                return <span style={{ fontSize: 12, fontWeight: 700, color: overdue ? CORAL : soon ? "#B76E00" : INK_DIM, background: overdue ? "rgba(255,59,48,0.10)" : soon ? "rgba(245,158,11,0.14)" : PANEL_2, borderRadius: 99, padding: "3px 10px" }}>{txt}</span>;
+                              })()}
+                              {r.receivedDate && <span style={{ fontSize: 12, fontWeight: 600, color: INK_DIM, background: PANEL_2, borderRadius: 99, padding: "3px 10px" }}>Received {formatDMY(r.receivedDate)}</span>}
+                              {r.dueDate && <span style={{ fontSize: 12, fontWeight: 600, color: INK_FAINT, background: PANEL_2, borderRadius: 99, padding: "3px 10px" }}>Reminder {(REMINDER_OPTIONS.find((o) => o.value === r.reminderOffset) || REMINDER_OPTIONS[3]).label.toLowerCase()}</span>}
+                            </div>
+                          )}
+                          {cls === "loan" && r.installmentsTotal > 0 && (
+                            <div style={{ marginTop: 10 }}>
+                              <ProgressBar pct={((r.installmentsPaid || 0) / r.installmentsTotal) * 100} color={(r.installmentsPaid || 0) >= r.installmentsTotal ? TEAL : BRASS} />
+                              <div style={{ display: "flex", justifyContent: "space-between", marginTop: 5, fontSize: 12.5, color: INK_DIM, fontFamily: mono }}>
+                                <span>{r.installmentsPaid || 0}/{r.installmentsTotal} EMIs paid</span>
+                                <span>{inr(r.emiAmount)}/mo</span>
                               </div>
                             </div>
-                            <div style={{ display: "flex", gap: 5, alignItems: "center", flexShrink: 0 }}>
-                              {cls === "bike" ? (
-                                <button onClick={() => (bikeServiceForm?.repaymentId === r.id ? cancelBikeServiceForm() : openBikeServiceForm(r))} style={{ background: TEAL, border: "none", borderRadius: 7, padding: "6px 10px", color: "#FFFFFF", cursor: "pointer", fontSize: 13, fontWeight: 700 }}>{bikeServiceForm?.repaymentId === r.id ? "Cancel" : "Log Service"}</button>
-                              ) : (
-                                <>
-                                  <span style={{ fontFamily: mono, fontSize: 16, color: CORAL }}>{inr(r.amount)}</span>
-                                  {cls === "loan" ? (
-                                    r.paid ? (
-                                      <span style={{ fontSize: 13, color: TEAL, fontFamily: mono }}>Closed</span>
-                                    ) : (
-                                      <button onClick={() => payNextEmi(r.id)} style={{ background: TEAL, border: "none", borderRadius: 7, padding: "4px 8px", color: "#FFFFFF", cursor: "pointer", fontSize: 13, fontWeight: 600 }}>Pay EMI</button>
-                                    )
-                                  ) : (
-                                    <button onClick={() => toggleRepaymentPaid(r.id)} style={{ width: 30, height: 30, borderRadius: 7, border: `1.5px solid ${r.paid ? BRASS : INK_FAINT}`, background: r.paid ? BRASS : "transparent", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 }}>{r.paid && <Check size={15} strokeWidth={3} color={BG} />}</button>
-                                  )}
-                                </>
-                              )}
-                              <IconAction onClick={() => openEditRepayment(r)} title="Edit repayment"><Pencil size={15} /></IconAction>
-                              <IconAction onClick={() => deleteRepayment(r.id)} title="Delete repayment"><Trash2 size={15} /></IconAction>
-                            </div>
+                          )}
+                          <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12 }}>
+                            {cls === "bike" ? (
+                              <button onClick={() => (bikeServiceForm?.repaymentId === r.id ? cancelBikeServiceForm() : openBikeServiceForm(r))} style={{ background: TEAL, border: "none", borderRadius: 980, padding: "8px 16px", color: "#FFFFFF", cursor: "pointer", fontSize: 13.5, fontWeight: 750, fontFamily: "inherit" }}>{bikeServiceForm?.repaymentId === r.id ? "Cancel" : "Log service"}</button>
+                            ) : cls === "loan" ? (
+                              r.paid ? <span style={{ fontSize: 13, color: TEAL, fontWeight: 700 }}>Closed</span> : <button onClick={() => payNextEmi(r.id)} style={{ background: TEAL, border: "none", borderRadius: 980, padding: "8px 16px", color: "#FFFFFF", cursor: "pointer", fontSize: 13.5, fontWeight: 750, fontFamily: "inherit" }}>Pay EMI</button>
+                            ) : (
+                              <button onClick={() => toggleRepaymentPaid(r.id)} style={{ background: TEAL, border: "none", borderRadius: 980, padding: "8px 16px", color: "#FFFFFF", cursor: "pointer", fontSize: 13.5, fontWeight: 750, fontFamily: "inherit" }}>Mark paid</button>
+                            )}
+                            {(cls === "gold" || cls === "loan" || cls === "recharge" || cls === "bike") && (
+                              <button onClick={() => setExpandedRepay((prev) => ({ ...prev, [r.id]: !prev[r.id] }))} style={{ background: "transparent", border: "none", padding: "6px 4px", color: BRASS, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>{expandedRepay[r.id] ? "Hide details" : "Details"}</button>
+                            )}
+                            <span style={{ flex: 1 }} />
+                            <IconAction onClick={() => openEditRepayment(r)} title="Edit repayment"><Pencil size={15} /></IconAction>
+                            <IconAction onClick={() => deleteRepayment(r.id)} title="Delete repayment"><Trash2 size={15} /></IconAction>
                           </div>
-                          {(cls === "gold" || cls === "loan") && (
+                          {expandedRepay[r.id] && (cls === "gold" || cls === "loan") && (
                             <div style={{ marginTop: 8, borderTop: `1px solid ${LINE}`, paddingTop: 8, display: "flex", flexDirection: "column", gap: 2, fontSize: 13, color: INK_DIM, fontFamily: mono }}>
                               <div style={{ display: "flex", justifyContent: "space-between" }}><span>Loan amount</span><span>{inr(r.loanAmount)}</span></div>
                               <div style={{ display: "flex", justifyContent: "space-between" }}><span>Interest (total)</span><span>{inr(r.interest)}</span></div>
@@ -10681,23 +10744,16 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                               {r.totalRepayment > 0 && (
                                 <div style={{ display: "flex", justifyContent: "space-between" }}><span>Interest on due amount</span><span>{inr(computeLoanInterest(r.remainingAmount, r.interestRate, r.interestRateUnit, r.durationValue, r.durationUnit).interest)}</span></div>
                               )}
-                              {cls === "loan" && r.installmentsTotal > 0 && (
-                                <>
-                                  <div style={{ display: "flex", justifyContent: "space-between", marginTop: 3 }}><span>EMIs completed</span><span style={{ color: (r.installmentsPaid || 0) >= r.installmentsTotal ? TEAL : INK_DIM, fontWeight: 600 }}>{r.installmentsPaid || 0}/{r.installmentsTotal} completed</span></div>
-                                  <ProgressBar pct={((r.installmentsPaid || 0) / r.installmentsTotal) * 100} color={(r.installmentsPaid || 0) >= r.installmentsTotal ? TEAL : BRASS} />
-                                  <div style={{ display: "flex", justifyContent: "space-between" }}><span>EMI amount</span><span>{inr(r.emiAmount)}/mo</span></div>
-                                </>
-                              )}
                             </div>
                           )}
-                          {cls === "recharge" && (
+                          {expandedRepay[r.id] && cls === "recharge" && (
                             <div style={{ marginTop: 8, borderTop: `1px solid ${LINE}`, paddingTop: 8, display: "flex", flexDirection: "column", gap: 2, fontSize: 13, color: INK_DIM, fontFamily: mono }}>
                               <div style={{ display: "flex", justifyContent: "space-between" }}><span>Plan amount</span><span>{inr(r.planAmount)}</span></div>
                               <div style={{ display: "flex", justifyContent: "space-between" }}><span>Start date</span><span>{r.startDate || "-"}</span></div>
                               <div style={{ display: "flex", justifyContent: "space-between" }}><span>Avg daily cost</span><span>{inr(r.avgDailyCost)}</span></div>
                             </div>
                           )}
-                          {cls === "bike" && (
+                          {expandedRepay[r.id] && cls === "bike" && (
                             <div style={{ marginTop: 8, borderTop: `1px solid ${LINE}`, paddingTop: 8, display: "flex", flexDirection: "column", gap: 2, fontSize: 13, color: INK_DIM, fontFamily: mono }}>
                               <div style={{ display: "flex", justifyContent: "space-between" }}><span>Last serviced</span><span>{r.lastServiceDate ? `${(r.lastServiceOdometer || 0).toLocaleString("en-IN")} km \u00b7 ${formatDMY(r.lastServiceDate)}` : "Not yet"}</span></div>
                               <div style={{ display: "flex", justifyContent: "space-between" }}><span>Next service due</span><span style={{ color: BRASS }}>{(r.nextDueOdometer || 0).toLocaleString("en-IN")} km{r.dueDate ? ` \u00b7 by ${formatDMY(r.dueDate)}` : ""}</span></div>
@@ -10738,6 +10794,7 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
               )}
               {((catTab !== "finance" && catTab !== "financegoals") || (catTab === "financegoals" && financeGoalView === "goals")) && (
                 <>
+              {!isFinanceGoalsTab && (
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8 }}>
                 <SectionLabel>Goals</SectionLabel>
                 <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -10746,6 +10803,7 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                   ) : null}
                 </div>
               </div>
+              )}
               {isRoutineCategory && categoryGoals.length > 0 && (() => {
                 const totalGoals = categoryGoals.length;
                 const doneGoals = categoryGoals.filter((g) => g.done).length;
@@ -10806,6 +10864,46 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                   const pct = isFinanceGoalsTab && g.targetAmount ? round((allocated / g.targetAmount) * 100) : null;
                   if (showAddGoal && editingGoalId === g.id) {
                     return <React.Fragment key={g.id}>{goalFormCard}</React.Fragment>;
+                  }
+                  if (isFinanceGoalsTab) {
+                    const target = Number(g.targetAmount) || 0;
+                    const ready = target > 0 && (pct || 0) >= 100;
+                    const left = Math.max(0, target - (allocated || 0));
+                    return (
+                      <div key={g.id} ref={(el) => { goalCardRefs.current[g.id] = el; }}>
+                        <Card style={{ padding: "14px 16px", borderRadius: 22 }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                            <span style={{ width: 40, height: 40, borderRadius: 13, background: ready ? "rgba(52,199,89,0.14)" : hexA(BRASS, 0.10), display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{ready ? <CheckCircle2 size={20} color={TEAL} /> : <Target size={20} color={BRASS} />}</span>
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ fontSize: 15.5, fontWeight: 700, color: INK, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{g.title}</div>
+                              <div style={{ fontSize: 12.5, color: INK_FAINT, marginTop: 2 }}>Goal #{g.sequence || 0}{target > 0 ? ` · Target ${inr(target)}` : ""}</div>
+                            </div>
+                            {target > 0 && <span style={{ fontSize: 12, fontWeight: 800, color: ready ? TEAL : BRASS, background: ready ? "rgba(52,199,89,0.14)" : hexA(BRASS, 0.12), borderRadius: 99, padding: "3px 10px" }}>{ready ? "Ready" : `${pct}%`}</span>}
+                          </div>
+                          {target > 0 ? (
+                            <div style={{ marginTop: 12 }}>
+                              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 7 }}>
+                                <span style={{ fontFamily: mono, fontSize: 20, fontWeight: 800, color: INK }}>{inr(allocated)}</span>
+                                <span style={{ fontSize: 12.5, color: ready ? TEAL : INK_DIM, fontWeight: 650 }}>{ready ? "Target reached" : `${inr(left)} to go`}</span>
+                              </div>
+                              <ProgressBar pct={pct} color={ready ? TEAL : BRASS} />
+                            </div>
+                          ) : (
+                            <div style={{ marginTop: 10, fontSize: 12.5, color: INK_FAINT }}>No target amount set.</div>
+                          )}
+                          <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12 }}>
+                            {target > 0 ? (
+                              <button onClick={() => ready && toggleGoalDone(g.id)} disabled={!ready} style={{ background: ready ? TEAL : "transparent", border: ready ? "none" : `1px solid ${LINE}`, borderRadius: 980, padding: "8px 16px", color: ready ? "#FFFFFF" : INK_FAINT, cursor: ready ? "pointer" : "default", fontSize: 13.5, fontWeight: 750, fontFamily: "inherit" }}>Close goal</button>
+                            ) : (
+                              <button onClick={() => toggleGoalDone(g.id)} style={{ background: TEAL, border: "none", borderRadius: 980, padding: "8px 16px", color: "#FFFFFF", cursor: "pointer", fontSize: 13.5, fontWeight: 750, fontFamily: "inherit" }}>Mark done</button>
+                            )}
+                            <span style={{ flex: 1 }} />
+                            <IconAction onClick={() => openEditGoal(g)} title="Edit goal"><Pencil size={15} /></IconAction>
+                            <IconAction onClick={() => deleteGoal(g.id)} title="Delete goal"><Trash2 size={15} /></IconAction>
+                          </div>
+                        </Card>
+                      </div>
+                    );
                   }
                   return (
                     <div key={g.id} ref={(el) => { goalCardRefs.current[g.id] = el; }}>
