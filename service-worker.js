@@ -7,7 +7,7 @@
 // icons, manifest.json, or index.html itself. Changing this string is what makes the
 // activate handler below actually throw away old cached bytes and pull fresh ones.
 // If you forget to bump this, updated files can keep serving stale from cache indefinitely.
-const CACHE_NAME = "life-tracker-cache-v11";
+const CACHE_NAME = "life-tracker-cache-v12";
 
 // Core files that make up the app shell — cached immediately on install.
 const APP_SHELL = [
@@ -28,13 +28,24 @@ self.addEventListener("install", (event) => {
     caches.open(CACHE_NAME).then(async (cache) => {
       // { cache: "reload" } forces this past the browser's normal HTTP cache. Each file is cached on its own so
       // one missing file doesn't stop the rest.
+      // A response is stored only if it is OK, and index.html only if it is a complete page. If index.html is bad the install
+      // is abandoned, so the version already running (and its cache) stays in use and the update is retried later.
+      let shellBad = false;
       await Promise.all(
         APP_SHELL.map((url) =>
           fetch(new Request(url, { cache: "reload" }))
-            .then((res) => cache.put(url, res))
-            .catch(() => {})
+            .then(async (res) => {
+              if (!res || !res.ok) throw new Error("bad response " + url);
+              if (url === "index.html") {
+                const t = await res.clone().text();
+                if (t.length < 300000 || !/<title>Life Tracker<\/title>/.test(t) || !/<\/html>\s*$/.test(t)) throw new Error("incomplete index.html");
+              }
+              return cache.put(url, res);
+            })
+            .catch(() => { if (url === "index.html") shellBad = true; })
         )
       );
+      if (shellBad) throw new Error("New version incomplete: keeping the current one");
       // Carry over the libraries (React, icons, Babel...) already cached by the previous version so the app
       // still opens offline right after an update.
       try {
@@ -78,6 +89,7 @@ self.addEventListener("fetch", (event) => {
       caches.match("index.html").then((cached) =>
         cached ||
         fetch(req).then((res) => {
+          if (!res || !res.ok) return res;
           const copy = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put("index.html", copy));
           return res;
