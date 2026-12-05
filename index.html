@@ -10602,6 +10602,10 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                               <span style={{ fontSize: 12.5, fontWeight: 800, color: sumPct >= 100 ? TEAL : BRASS, background: sumPct >= 100 ? "rgba(52,199,89,0.14)" : hexA(BRASS, 0.12), borderRadius: 99, padding: "4px 11px" }}>{sumPct}%</span>
                             </div>
                             <div style={{ marginTop: 12 }}><ProgressBar pct={sumPct} color={sumPct >= 100 ? TEAL : BRASS} /></div>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 8, fontSize: 13 }}>
+                              <span style={{ color: INK_DIM, fontWeight: 600 }}>Difference (still to save)</span>
+                              <span style={{ fontFamily: mono, fontWeight: 800, color: tgtSum - savedSum > 0 ? CORAL : TEAL }}>{tgtSum - savedSum > 0 ? inr(tgtSum - savedSum) : "Fully funded"}</span>
+                            </div>
                             <div style={{ display: "flex", marginTop: 14, paddingTop: 12, borderTop: `1px solid ${LINE}` }}>
                               {stat("Active goals", activeGoals.length)}
                               {stat("Ready to close", readyCount, readyCount ? TEAL : INK)}
