@@ -4127,6 +4127,41 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
             </Card>
 
             {(() => {
+              // ---- Overall allocation pie chart: Expenses / Savings / Investments / Unallocated as % of the available balance ----
+              const base = Math.max(budget, totAlloc, 1);
+              const unalloc = Math.max(0, budget - totAlloc);
+              const pctTxt = (v) => { const x = (v / base) * 100; return x > 0 && x < 1 ? "<1%" : `${Math.round(x)}%`; };
+              const parts = [
+                { label: "Expenses", value: expAlloc, color: BRASS },
+                { label: "Savings", value: savAlloc, color: TEAL },
+                { label: "Investments", value: invAlloc, color: "#16A34A" },
+                ...(unalloc > 0 ? [{ label: "Unallocated", value: unalloc, color: LINE }] : []),
+              ];
+              return (
+                <Card style={{ padding: 14, borderRadius: 20 }}>
+                  <div style={{ fontSize: 11.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase", marginBottom: 10 }}>Overall allocation</div>
+                  {totAlloc <= 0 ? emptyMsg("Nothing allocated yet.") : (
+                    <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+                      <DonutChart data={parts} size={136} strokeWidth={22} centerLabel="Allocated" centerValue={inr(totAlloc)} />
+                      <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 9 }}>
+                        {parts.map((d) => (
+                          <div key={d.label} style={{ display: "flex", alignItems: "center", gap: 7 }}>
+                            <span style={{ width: 10, height: 10, borderRadius: 5, background: d.color, flexShrink: 0 }} />
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ fontSize: 13, fontWeight: 650, color: INK }}>{d.label}</div>
+                              <div style={{ fontFamily: mono, fontSize: 11.5, color: INK_FAINT }}>{inr(d.value)}</div>
+                            </div>
+                            <span style={{ fontFamily: mono, fontSize: 14, fontWeight: 800, color: INK }}>{pctTxt(d.value)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </Card>
+              );
+            })()}
+
+            {(() => {
               // ---- Individual allocation: every allocated item with Allocated / Used / Balance + % pie chart ----
               const items = [];
               expRows.forEach((r) => {
