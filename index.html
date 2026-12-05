@@ -10559,6 +10559,40 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
             <>
               {catTab === "financegoals" && (
                 <>
+                  {(() => {
+                    const activeGoals = categoryGoals.filter((g) => !g.done);
+                    const targetSum = activeGoals.reduce((a, g) => a + (Number(g.targetAmount) || 0), 0);
+                    const savedSum = activeGoals.reduce((a, g) => a + Math.min(financeAllocations[g.id] || 0, Number(g.targetAmount) || 0), 0);
+                    const gPct = targetSum > 0 ? Math.min(100, Math.round((savedSum / targetSum) * 100)) : 0;
+                    const readyCount = activeGoals.filter((g) => (Number(g.targetAmount) || 0) > 0 && (financeAllocations[g.id] || 0) >= Number(g.targetAmount)).length;
+                    const open = sortedRepayments.filter((r) => !r.paid);
+                    const dueSum = open.reduce((a, r) => a + (Number(r.amount) || 0), 0);
+                    const overdueN = open.filter((r) => r.dueDate && r.dueDate < today).length;
+                    const next = open.find((r) => r.dueDate && r.dueDate >= today);
+                    const nextDays = next ? Math.round((new Date(next.dueDate) - new Date(today)) / 86400000) : null;
+                    const cap = { fontSize: 11.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase" };
+                    const big = { fontFamily: mono, fontSize: 21, fontWeight: 800, lineHeight: 1.1, marginTop: 6 };
+                    return (
+                      <Card style={{ marginBottom: 12, padding: 14, borderRadius: 24 }}>
+                        <div style={{ fontSize: 15, fontWeight: 800, color: INK, fontFamily: disp, marginBottom: 10 }}>Summary</div>
+                        <div style={{ display: "flex", gap: 10 }}>
+                          <div style={{ flex: 1, minWidth: 0, background: "rgba(38,160,106,0.10)", borderRadius: 18, padding: "12px 12px 12px" }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: 6 }}><Target size={14} color={TEAL} strokeWidth={2.4} /><span style={cap}>Goals</span></div>
+                            <div style={{ ...big, color: TEAL }}>{inr(savedSum)}</div>
+                            <div style={{ fontSize: 12, color: INK_DIM, marginTop: 3 }}>{targetSum > 0 ? `of ${inr(targetSum)}` : "No target set"}</div>
+                            {targetSum > 0 && <div style={{ marginTop: 8 }}><ProgressBar pct={gPct} color={TEAL} /></div>}
+                            <div style={{ fontSize: 12, fontWeight: 650, color: INK_DIM, marginTop: 8 }}>{activeGoals.length} active{readyCount > 0 ? ` \u00b7 ${readyCount} ready to close` : ""}</div>
+                          </div>
+                          <div style={{ flex: 1, minWidth: 0, background: overdueN > 0 ? "rgba(255,59,48,0.09)" : "rgba(0,113,227,0.09)", borderRadius: 18, padding: "12px 12px 12px" }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: 6 }}><Bell size={14} color={overdueN > 0 ? CORAL : BRASS} strokeWidth={2.4} /><span style={cap}>Reminder due</span></div>
+                            <div style={{ ...big, color: overdueN > 0 ? CORAL : BRASS }}>{inr(dueSum)}</div>
+                            <div style={{ fontSize: 12, color: INK_DIM, marginTop: 3 }}>{open.length} pending</div>
+                            <div style={{ fontSize: 12, fontWeight: 650, marginTop: 8, color: overdueN > 0 ? CORAL : INK_DIM, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{overdueN > 0 ? `${overdueN} overdue` : next ? `Next: ${next.name || next.category} \u00b7 ${nextDays === 0 ? "today" : nextDays === 1 ? "tomorrow" : formatDMY(next.dueDate)}` : open.length ? "No due dates" : "All settled"}</div>
+                          </div>
+                        </div>
+                      </Card>
+                    );
+                  })()}
                   <div style={{ display: "flex", background: PANEL_2, borderRadius: 16, padding: 3, gap: 2, marginBottom: 12 }}>
                     {[["goals", "Goals", categoryGoals.filter((g) => !g.done).length, Target], ["repayments", "Reminder due", repayments.filter((r) => !r.paid).length, Bell]].map(([k, l, n, TabIcon]) => {
                       const on = financeGoalView === k;
