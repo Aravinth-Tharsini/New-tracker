@@ -10135,11 +10135,11 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
             const money = (v) => (v < 0 ? `-${inr(Math.abs(v))}` : inr(v));
             const tone = (v) => (v >= 0 ? TEAL : CORAL);
             const barColor = usedPct >= 100 ? CORAL : usedPct >= 80 ? "#F59E0B" : TEAL;
-            const openAdjust = (m) => { setAdjMethod(m); setShowCashAdjust(true); };
+            const openAdjust = (m) => { if (showCashAdjust && adjMethod === m) { setShowCashAdjust(false); return; } setAdjMethod(m); setAdjAmount(""); setAdjNote(""); setShowCashAdjust(true); };
             const fm = financeMonthly[financeMonth] || {};
             const ell = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
             const tile = (m, label, Icon, hex, val) => (
-              <div key={m} style={{ flex: "1 1 0", minWidth: 0, background: hexA(hex, 0.09), borderRadius: 18, padding: "12px 12px 10px" }}>
+              <div key={m} style={{ flex: "1 1 0", minWidth: 0, background: hexA(hex, 0.09), borderRadius: 18, padding: "12px 12px 10px", boxShadow: showCashAdjust && adjMethod === m ? `inset 0 0 0 2px ${hex}` : "none" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <span style={{ width: 28, height: 28, borderRadius: 9, background: hexA(hex, 0.18), display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Icon size={15} color={hex} strokeWidth={2.3} /></span>
                   <span style={{ fontSize: 12, fontWeight: 700, color: INK_DIM, ...ell }}>{label}</span>
@@ -10211,14 +10211,10 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                     {showCashAdjust && (
                       <div style={{ background: PANEL_2, borderRadius: 18, padding: 12, display: "flex", flexDirection: "column", gap: 8, marginTop: 12 }}>
                         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                          <span style={{ fontSize: 14.5, fontWeight: 750, color: INK, fontFamily: disp }}>Adjust balance</span>
+                          <span style={{ fontSize: 14.5, fontWeight: 750, color: INK, fontFamily: disp }}>Adjust {adjMethod === "online" ? "online" : "cash"} balance</span>
                           <button onClick={() => setShowCashAdjust(false)} title="Close" style={{ background: "transparent", border: "none", color: INK_FAINT, cursor: "pointer", padding: 2, display: "flex" }}><X size={18} /></button>
                         </div>
                         <div style={{ fontSize: 12, color: INK_FAINT, lineHeight: 1.4 }}>Reduce a balance by money given, lost or used outside the app. It is not counted as an expense.</div>
-                        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                          <ChipButton label="Cash" active={adjMethod === "cash"} onClick={() => setAdjMethod("cash")} />
-                          <ChipButton label="Online" active={adjMethod === "online"} onClick={() => setAdjMethod("online")} />
-                        </div>
                         <TextField type="number" value={adjAmount} onChange={(e) => setAdjAmount(e.target.value)} placeholder="Amount to reduce" style={{ width: "100%", fontFamily: mono, background: PANEL }} />
                         <TextField value={adjNote} onChange={(e) => setAdjNote(e.target.value)} placeholder="Reason (optional)" style={{ width: "100%", background: PANEL }} />
                         {adjAmtNum > (adjMethod === "online" ? currentOnline : currentCash) && adjAmtNum > 0 && <div style={{ fontSize: 12, color: CORAL, fontWeight: 600 }}>This is more than your current {adjMethod === "online" ? "online" : "cash"} balance.</div>}
