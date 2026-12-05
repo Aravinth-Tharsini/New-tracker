@@ -10832,57 +10832,71 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                     })}
                   </div>
                   {financeGoalView === "investment" && (() => {
-                    const invs = Object.entries(dailyLogs).flatMap(([d, log]) => (log.expenses || []).filter((e) => e.group === "Investment").map((e) => ({ ...e, date: d }))).sort((x, y) => String(y.time || y.date).localeCompare(String(x.time || x.date)));
-                    const invTotal = invs.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
-                    const canSaveInv = investForm.name.trim() && parseFloat(investForm.amount) > 0;
+                    const allInv = Object.entries(dailyLogs).flatMap(([d, log]) => (log.expenses || []).filter((e) => e.group === "Investment").map((e) => ({ ...e, date: d }))).sort((x, y) => String(y.time || y.date).localeCompare(String(x.time || x.date)));
+                    const monthInv = allInv.filter((e) => e.date.slice(0, 7) === curMonth);
+                    const olderInv = allInv.filter((e) => e.date.slice(0, 7) !== curMonth);
+                    const monthTotal = monthInv.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+                    const closeInvest = () => setInvestForm((f) => ({ ...f, open: false, name: "", amount: "" }));
                     return (
                       <>
-                        <Card style={{ marginBottom: 8, borderRadius: 20, padding: 12 }}>
-                          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                            <div>
-                              <div style={{ fontSize: 11.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase" }}>Total invested</div>
-                              <div style={{ fontFamily: mono, fontSize: 24, fontWeight: 800, color: TEAL, lineHeight: 1.1, marginTop: 3 }}>{inr(invTotal)}</div>
-                            </div>
-                            <button type="button" onClick={() => setInvestForm((f) => ({ ...f, open: !f.open }))} style={{ display: "flex", alignItems: "center", gap: 6, background: investForm.open ? PANEL_2 : BRASS, color: investForm.open ? INK_DIM : "#fff", border: "none", borderRadius: 980, padding: "10px 16px", fontSize: 14.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>
-                              {investForm.open ? <X size={16} /> : <Plus size={16} />}{investForm.open ? "Cancel" : "Add investment"}
-                            </button>
+                        {investForm.open && (
+                          <AddFormOnly>
+                            <Card style={{ marginBottom: 9 }}>
+                              <FormHeader onBack={navBack(closeInvest)}>New investment</FormHeader>
+                              <div className="fx-form" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                                <FL t="Investment name"><TextField placeholder="e.g. Mutual fund, Gold" value={investForm.name} onChange={(e) => setInvestForm((f) => ({ ...f, name: e.target.value }))} /></FL>
+                                <FL t="Amount"><TextField type="number" inputMode="decimal" placeholder="0" value={investForm.amount} onChange={(e) => setInvestForm((f) => ({ ...f, amount: e.target.value }))} style={{ fontFamily: mono }} /></FL>
+                                <FL t="Paid via">
+                                  <div style={{ display: "flex", gap: 8 }}>
+                                    {[{ key: "online", label: "Online / Account", icon: CreditCard }, { key: "cash", label: "Physical / Cash", icon: Wallet }].map((opt) => {
+                                      const Icon = opt.icon;
+                                      const sel = (investForm.paymentMethod || "online") === opt.key;
+                                      return (
+                                        <button key={opt.key} type="button" onClick={() => setInvestForm((f) => ({ ...f, paymentMethod: opt.key }))} style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 40, background: sel ? hexA(BRASS_HEX, darkMode ? 0.22 : 0.13) : PANEL_2, border: sel ? `1.5px solid ${BRASS}` : `1px solid ${LINE}`, borderRadius: 12, color: sel ? BRASS : INK_DIM, cursor: "pointer", fontSize: 13.5, fontWeight: sel ? 700 : 500, fontFamily: "inherit" }}>
+                                          <Icon size={15} /> {opt.label}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </FL>
+                                <FormBar saveLabel="Save investment" onSave={saveInvestment} onCancel={closeInvest} check={() => !investForm.name.trim() ? "Enter an investment name" : !(parseFloat(investForm.amount) > 0) ? "Enter an amount" : ""} />
+                              </div>
+                            </Card>
+                          </AddFormOnly>
+                        )}
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8 }}>
+                          <SectionLabel style={{ marginBottom: 0 }}>Investment</SectionLabel>
+                          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                            <span style={{ fontFamily: mono, fontSize: 15, fontWeight: 800, color: monthTotal > 0 ? TEAL : INK_FAINT }}>{inr(monthTotal)}</span>
+                            {olderInv.length > 0 && (
+                              <button onClick={() => setHistoryExpanded((v) => !v)} title={historyExpanded ? "Hide history" : "View history"} aria-label={historyExpanded ? "Hide history" : "View history"} style={{ display: "flex", alignItems: "center", gap: 4, background: historyExpanded ? PANEL_2 : "transparent", border: `1px solid ${historyExpanded ? TEAL : LINE}`, color: historyExpanded ? TEAL : INK_DIM, borderRadius: 7, padding: "4px 8px", fontSize: 14, cursor: "pointer", fontWeight: 700 }}><History size={15} /> <span>History</span></button>
+                            )}
                           </div>
-                          {investForm.open && (
-                            <div style={{ marginTop: 12, paddingTop: 12, borderTop: `1px solid ${LINE}` }}>
-                              <TextField placeholder="Investment name (e.g. Mutual fund, Gold)" value={investForm.name} onChange={(e) => setInvestForm((f) => ({ ...f, name: e.target.value }))} style={{ borderRadius: 12 }} />
-                              <div style={{ textAlign: "center", padding: "18px 0 16px", marginTop: 12, background: PANEL_2, borderRadius: 16 }}>
-                                <div style={{ fontSize: 12, color: INK_FAINT, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 6, fontWeight: 700 }}>Amount</div>
-                                <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 4 }}>
-                                  <span style={{ fontFamily: mono, fontSize: 20, color: BRASS, fontWeight: 700 }}>&#8377;</span>
-                                  <input type="number" inputMode="decimal" placeholder="0" aria-label="Investment amount" value={investForm.amount} onChange={(e) => setInvestForm((f) => ({ ...f, amount: e.target.value }))} style={{ background: "transparent", border: "none", outline: "none", textAlign: "center", color: INK, fontFamily: disp, fontSize: 34, fontWeight: 700, width: 160 }} />
+                        </div>
+                        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                          {monthInv.length === 0 && <div style={{ color: INK_FAINT, fontSize: 15, textAlign: "center", padding: "19px 0" }}>No investments this month. Tap + to add one.</div>}
+                          {monthInv.map((e) => (
+                            <Card key={e.id}>
+                              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                                <span style={{ width: 42, height: 42, borderRadius: 14, background: hexA("#16A34A", 0.13), display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><TrendingUp size={20} color="#16A34A" strokeWidth={2.2} /></span>
+                                <div style={{ flex: 1, minWidth: 0 }}>
+                                  <div style={{ fontSize: 16, fontWeight: 750, color: INK, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{e.subcategory}</div>
+                                  <div style={{ fontSize: 12.5, color: INK_FAINT, marginTop: 2 }}>{formatDMY(e.date)} · {fmtTime(e.time)} · {(e.paymentMethod || "online") === "cash" ? "Cash" : "Online"}</div>
                                 </div>
+                                <div style={{ fontFamily: mono, fontSize: 17, fontWeight: 800, color: INK, flexShrink: 0 }}>{inr(e.amount)}</div>
+                                <IconAction onClick={() => deleteHistoryExpense(e.date, e.id)} title="Delete investment"><Trash2 size={16} /></IconAction>
                               </div>
-                              <div style={{ marginTop: 14 }}>
-                                <div style={{ fontSize: 12, color: INK_FAINT, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6, fontWeight: 700 }}>Paid via</div>
-                                <div style={{ display: "flex", gap: 8 }}>
-                                  {[{ key: "online", label: "Online / Account", icon: CreditCard }, { key: "cash", label: "Physical / Cash", icon: Wallet }].map((opt) => {
-                                    const Icon = opt.icon;
-                                    const sel = (investForm.paymentMethod || "online") === opt.key;
-                                    return (
-                                      <button key={opt.key} type="button" onClick={() => setInvestForm((f) => ({ ...f, paymentMethod: opt.key }))} style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 40, background: sel ? hexA(BRASS_HEX, darkMode ? 0.22 : 0.13) : PANEL_2, border: sel ? `1.5px solid ${BRASS}` : `1px solid ${LINE}`, borderRadius: 12, color: sel ? BRASS : INK_DIM, cursor: "pointer", fontSize: 13.5, fontWeight: sel ? 700 : 500, fontFamily: "inherit" }}>
-                                        <Icon size={15} /> {opt.label}
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                              <div style={{ marginTop: 14 }}>
-                                <button type="button" onClick={saveInvestment} disabled={!canSaveInv} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 7, width: "100%", background: canSaveInv ? BRASS : LINE, border: "none", color: "#FFFFFF", borderRadius: 980, padding: "15px 0", fontSize: 16.5, cursor: canSaveInv ? "pointer" : "default", fontFamily: disp, fontWeight: 700 }}>
-                                  <Check size={18} strokeWidth={2.6} /> Log Investment
-                                </button>
-                              </div>
-                            </div>
-                          )}
-                        </Card>
-                        <Card style={{ borderRadius: 20 }}>
-                          <SectionLabel>Investment history</SectionLabel>
-                          {invs.length === 0 ? <div style={{ color: INK_FAINT, fontSize: 14 }}>No investments logged yet.</div> : invs.map(renderExpenseHistoryRow)}
-                        </Card>
+                            </Card>
+                          ))}
+                        </div>
+                        {historyExpanded && olderInv.length > 0 && (
+                          <div style={{ marginTop: 12 }}>
+                            <Card style={{ margin: 0 }}><div className="history-panel-enter">
+                              {olderInv.slice(0, historyVisibleCount).map(renderExpenseHistoryRow)}
+                              <LoadMoreHistory total={olderInv.length} />
+                            </div></Card>
+                          </div>
+                        )}
                       </>
                     );
                   })()}
