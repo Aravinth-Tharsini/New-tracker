@@ -4040,7 +4040,7 @@ function ofNormalize(raw) {
   // One-time: monthly leave allocation = 3 days; old leave entries saved as "No deduction" now deduct from the monthly leave.
   const migr = Object.assign({}, raw.migr && typeof raw.migr === "object" ? raw.migr : {});
   if (!migr.m3) { migr.m3 = 1; const mt = lts.find((t) => t.period === "monthly" && !t.deleted); if (mt) { mt.quota = 3; mt.updatedAt = Date.now(); Object.keys(days).forEach((k) => { const r = days[k]; if (r && !r.deleted && !r.leaveType && (r.status === "leave" || (r.status === "half" && r.src === "leave"))) days[k] = Object.assign({}, r, { leaveType: mt.id, updatedAt: Date.now() }); }); } }
-  if (!migr.m4) { migr.m4 = 1; const mt = lts.find((t) => t.period === "monthly" && !t.deleted), ids = {}; lts.forEach((t) => { if (!t.deleted) ids[t.id] = 1; }); if (mt) Object.keys(days).forEach((k) => { const r = days[k]; if (r && !r.deleted && (r.status === "leave" || (r.status === "half" && r.src === "leave")) && (!r.leaveType || !ids[r.leaveType])) days[k] = Object.assign({}, r, { leaveType: mt.id, updatedAt: Date.now() }); }); }
+  if (!migr.m4) { migr.m4 = 1; const mt = lts.find((t) => t.period === "monthly" && !t.deleted), ids = {}; lts.forEach((t) => { if (!t.deleted) ids[t.id] = 1; }); if (mt) Object.keys(days).forEach((k) => { const r = days[k]; if (r && !r.deleted && (r.status === "leave" || (r.status === "half" && r.src === "leave")) && (!r.leaveType || (!ids[r.leaveType] && r.leaveType !== "lop"))) days[k] = Object.assign({}, r, { leaveType: mt.id, updatedAt: Date.now() }); }); }
   return {
     v: 1, settings: s,
     leaveTypes: lts, migr,
@@ -4192,9 +4192,12 @@ function ofEligibleMonths(data, year, todayKey) {
   for (let i = 0; i < 24; i++) { const ym = `${y}-${OF_P2(m)}`; if (ym > last) break; out[ym] = 1; m++; if (m > 12) { m = 1; y++; } }
   return out;
 }
-// Leave / half-day records with no valid leave type deduct from the monthly leave (display-time repair; idempotent).
-function ofRepairLeave(data) {
-  const mt = ofLive(data.leaveTypes).find((t) => t.period === "monthly"); if (!mt) return data;
+const ofIsLop = (t) => !!t && (t.lop === true || t.id === "lop" || /^\s*(loss of pay|lop)\s*$/i.test(String(t.name || "")));
+// Leave / half-day records with no valid leave type deduct from the monthly leave (display-time repair; idempotent). Also makes sure a Loss of Pay type exists.
+function ofRepairLeave(data0) {
+  let data = data0;
+  if (!ofLive(data.leaveTypes).some(ofIsLop)) data = Object.assign({}, data, { leaveTypes: (data.leaveTypes || []).concat([{ id: "lop", name: "Loss of Pay", quota: 0, carry: 0, color: "#EF4444", period: "yearly", lop: true, updatedAt: 1 }]) });
+  const mt = ofLive(data.leaveTypes).find((t) => t.period === "monthly" && !ofIsLop(t)); if (!mt) return data;
   const ids = {}; ofLive(data.leaveTypes).forEach((t) => { ids[t.id] = 1; }); let days = null;
   for (const k in data.days) { const r = data.days[k]; if (r && !r.deleted && (r.status === "leave" || r.status === "half") && (!r.leaveType || !ids[r.leaveType])) { days = days || Object.assign({}, data.days); days[k] = Object.assign({}, r, { leaveType: mt.id }); } }
   return days ? Object.assign({}, data, { days }) : data;
@@ -4242,6 +4245,7 @@ function ofPlanLeave(data, from, to, half, skipOff) {
 }
 // balance impact of consuming `days` of `typeId`: replaces any existing leave on those dates first
 function ofProject(data, typeId, days, todayKey) {
+  if (ofIsLop(ofLive(data.leaveTypes).find((x) => x.id === typeId))) return [];
   const sim = ofClone(data); days.forEach((d) => { delete sim.days[d.key]; });
   const by = {}; days.forEach((d) => { const y = ofLeaveYear(data, d.key); by[y.id] = by[y.id] || { year: y, use: 0 }; by[y.id].use += d.amount; });
   return Object.keys(by).sort().map((id) => { const b = ofBalances(sim, by[id].year.start, todayKey).find((x) => x.type.id === typeId); let before = b ? b.remaining : 0;
@@ -4388,7 +4392,6 @@ function OfEntryForm({ data, date, now, onBack, onSave, onDelete, say }) {
         <FL t="Leave type">
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
             {types.map((t) => <ChipButton key={t.id} label={t.name} active={f.leaveType === t.id} onClick={() => set({ leaveType: t.id })} />)}
-            <ChipButton label="No deduction" active={!f.leaveType} onClick={() => set({ leaveType: null })} />
           </div>
           {proj && f.leaveType ? <div style={{ fontSize: 13, marginTop: 7, color: proj.after < 0 ? CORAL : INK_DIM, fontWeight: proj.after < 0 ? 700 : 500 }}>Balance {ofNum(proj.before)} {"\u2192"} {ofNum(proj.after)} days{proj.after < 0 ? " (negative)" : ""}</div> : null}
         </FL>
@@ -4426,7 +4429,6 @@ function OfApplyForm({ data, init, now, onBack, onApply }) {
       <FL t="Leave type">
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
           {types.map((t) => <ChipButton key={t.id} label={t.name} active={f.typeId === t.id} onClick={() => set({ typeId: t.id })} />)}
-          <ChipButton label="No deduction" active={!f.typeId} onClick={() => set({ typeId: null })} />
         </div>
       </FL>
       <div style={{ display: "flex", gap: 10 }}>
@@ -4616,7 +4618,6 @@ function OfHalfDialog({ data, rec, worked, todayKey, onYes, onNo }) {
       You worked <b style={{ color: INK }}>{ofDur(worked)}</b>, which is below your half-day limit of {ofNum(+data.settings.halfDayHours)} hours. A half day uses 0.5 day of leave.
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
         {types.map((t) => { const b = bal.find((x) => x.type.id === t.id); return <ChipButton key={t.id} label={`${t.name}${b ? " (" + ofNum(b.remaining) + ")" : ""}`} active={tid === t.id} onClick={() => setTid(t.id)} />; })}
-        <ChipButton label="No deduction" active={!tid} onClick={() => setTid(null)} />
       </div>
     </OfDialog>
   );
@@ -4708,7 +4709,7 @@ function OfficeLeave({ data: rawData, onChange, onDepth, backRef }) {
     if (dlg.t === "resolve") { const r = ofRec(data, dlg.key); if (r && r.in && !r.out && !r.outMissing) dialog = <OfResolveDialog data={data} rec={r} onDone={(a, o) => resolve(dlg.key, a, o)} onLater={() => { setDismissed((d) => ({ ...d, ["stale-" + dlg.key]: true })); setDlg(null); }} />; }
     else if (dlg.t === "half") { const r = ofRec(data, dlg.key); if (r) dialog = <OfHalfDialog data={data} rec={r} worked={dlg.worked} todayKey={todayKey} onNo={() => setDlg(null)} onYes={(tid) => { const x = ofMarkHalf(data, dlg.key, tid, new Date()); if (x.data) commit(x.data); setDlg(null); }} />; }
     else if (dlg.t === "offday") dialog = <OfDialog title="Check in today?" onClose={() => setDlg(null)} actions={<><OfBtn label="Check in anyway" onClick={() => { setDlg(null); doIn(true); }} /><OfBtn label="Cancel" ghost onClick={() => setDlg(null)} /></>}>{dlg.status === "leave" ? "Today is marked as leave. Checking in will cancel the leave for today and return that day to your balance." : dlg.status === "holiday" ? `Today is a holiday${dlg.hol ? " (" + dlg.hol.name + ")" : ""}. Checking in records that you worked.` : "Today is a week off. Checking in records that you worked."}</OfDialog>;
-    else if (dlg.t === "neg") dialog = <OfDialog title="Leave exceeds available quota" onClose={() => setDlg(null)} actions={<><OfBtn label="Apply anyway" tone={CORAL} onClick={() => { const y = dlg.yes; setDlg(null); y(); }} /><OfBtn label="Go back" ghost onClick={() => setDlg(null)} /></>}>{dlg.proj.map((p) => <div key={p.year.id}>{p.year.label}: {ofNum(p.before)} {"\u2192"} {ofNum(p.after)} days (excess {ofNum(-p.after)}).</div>)}<div style={{ marginTop: 6 }}>You can still go ahead, but the extra days will be shown as excess leave.</div></OfDialog>;
+    else if (dlg.t === "neg") dialog = <OfDialog title="Leave exceeds available quota" onClose={() => setDlg(null)} actions={<><OfBtn label="Apply anyway" tone={CORAL} onClick={() => { const y = dlg.yes; setDlg(null); y(); }} /><OfBtn label="Go back" ghost onClick={() => setDlg(null)} /></>}>{dlg.proj.map((p) => <div key={p.year.id}>{p.year.label}: {ofNum(p.before)} {"\u2192"} {ofNum(p.after)} days (excess {ofNum(-p.after)}).</div>)}<div style={{ marginTop: 6 }}>You can still go ahead, but the extra days will be shown as excess leave. Tip: choose Loss of Pay for days beyond your balance.</div></OfDialog>;
     else if (dlg.t === "confirm") dialog = <OfDialog title={dlg.title} onClose={() => setDlg(null)} actions={<><OfBtn label={dlg.yesLabel || "Yes"} tone={CORAL} onClick={() => { const y = dlg.yes; setDlg(null); y(); }} /><OfBtn label="Cancel" ghost onClick={() => setDlg(null)} /></>}>{dlg.body}</OfDialog>;
   }
   const toastEl = toast ? <div role="status" style={{ position: "fixed", left: 16, right: 16, bottom: "calc(24px + env(safe-area-inset-bottom))", zIndex: 20100, display: "flex", justifyContent: "center", pointerEvents: "none" }}><div style={{ background: "#1C1C1E", color: "#fff", borderRadius: 14, padding: "10px 14px", fontSize: 14, fontWeight: 600, maxWidth: 360, boxShadow: "0 8px 30px rgba(0,0,0,.35)" }}>{toast}</div></div> : null;
@@ -4784,7 +4785,7 @@ function OfficeLeave({ data: rawData, onChange, onDepth, backRef }) {
   );
 
   // ---- Leave ----
-  const yr = ofYearById(data, yearId), bals = ofBalances(data, yr.start, todayKey), apps = ofLeaveApps(data);
+  const yr = ofYearById(data, yearId), bals = ofBalances(data, yr.start, todayKey).filter((b) => !ofIsLop(b.type)), apps = ofLeaveApps(data);
   const upcoming = apps.filter((a) => a.to >= todayKey).sort((a, b) => (a.from < b.from ? -1 : 1)), past = apps.filter((a) => a.to < todayKey).slice(0, 8);
   // Merge consecutive single-day leaves with the same type and note into one range row.
   const mergeApps = (list) => { const out = []; list.slice().sort((x, y) => (x.from < y.from ? -1 : 1)).forEach((x) => { const pv = out[out.length - 1]; if (pv && x.id.startsWith("single-") && pv.ids.every((i) => i.startsWith("single-")) && pv.typeId === x.typeId && (pv.note || "") === (x.note || "") && ofAdd(pv.to, 1) === x.from) { pv.to = x.to; pv.total += x.total; pv.ids.push(x.id); } else out.push({ ...x, ids: [x.id] }); }); return out; };
@@ -4851,6 +4852,19 @@ function OfficeLeave({ data: rawData, onChange, onDepth, backRef }) {
             </>
           ) : null}
         </Card>); })}
+      {(() => {
+        const lt = types.find(ofIsLop); if (!lt) return null;
+        let paid = 0, lop = 0, lopYear = 0;
+        for (const k in data.days) { const r = data.days[k]; if (!r || r.deleted || (r.status !== "leave" && r.status !== "half")) continue; const n = r.status === "half" ? 0.5 : 1, isL = r.leaveType === lt.id; if (isL && k >= yr.start && k <= yr.end) lopYear += n; if (k.slice(0, 7) !== leaveMonth) continue; if (isL) lop += n; else paid += n; }
+        const mN = ofMonthName(leaveMonth).split(" ")[0];
+        return (
+          <Card style={{ padding: 16, borderRadius: 22, marginBottom: 10 }} data-testid="leave-lop-summary">
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}><span style={{ width: 10, height: 10, borderRadius: 5, background: lt.color }} /><div style={{ flex: 1, fontSize: 15, fontWeight: 700, color: INK }}>{mN} summary</div><div style={{ fontSize: 12, fontWeight: 700, color: INK_DIM, background: PANEL_2, borderRadius: 999, padding: "3px 10px" }}>Paid vs LOP</div></div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, marginTop: 12 }}>
+              {[["Paid leave", ofNum(paid), INK], ["Loss of Pay", ofNum(lop), lop > 0 ? CORAL : INK], ["Total", ofNum(paid + lop), INK]].map(([l, v, c]) => <div key={l} style={{ background: PANEL_2, borderRadius: 14, padding: "9px 6px", textAlign: "center", minWidth: 0 }}><div style={{ fontSize: 19, fontWeight: 800, color: c, fontFamily: disp }}>{v}</div><div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 1 }}>{l}</div></div>)}
+            </div>
+            <div style={{ fontSize: 12.5, color: INK_DIM, marginTop: 10, lineHeight: 1.4 }}>Loss of Pay days this year: <b style={{ color: lopYear > 0 ? CORAL : INK }}>{ofNum(lopYear)}</b>. They never reduce your Month leave balance or carry forward.</div>
+          </Card>); })()}
       <div style={{ margin: "12px 0 4px" }}><OfBtn label="Apply for leave" onClick={() => push({ t: "apply", init: {} })} /></div>
       <SectionLabel style={{ margin: "16px 4px 6px" }}>Upcoming leave</SectionLabel>
       <Card style={{ padding: "2px 14px", borderRadius: 18 }}>{upM.length ? upM.map(appRow) : <div style={{ padding: "16px 0", fontSize: 14, color: INK_DIM }}>Nothing planned. Tap Apply for leave to plan time off.</div>}</Card>
@@ -4901,7 +4915,7 @@ function OfficeLeave({ data: rawData, onChange, onDepth, backRef }) {
               <div style={{ fontSize: 13.5, fontWeight: 700, color: INK }}>{r.status === "half" ? "0.5" : "1"} day</div>
             </OfRowCard>); })}
           <div data-testid="ins-leave-balance" style={{ borderTop: `1px solid ${LINE}`, padding: "8px 0", display: "flex", flexDirection: "column", gap: 3 }}>
-            {ofBalances(data, `${insMonth}-01`, todayKey).filter((b) => b.taken + b.planned > 0).map((b) => <div key={b.type.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: INK_DIM }}><span>{b.type.name} balance</span><span style={{ fontWeight: 700, color: b.remaining < 0 ? CORAL : INK }}>{b.remaining < 0 ? `${ofNum(-b.remaining)} excess` : `${ofNum(b.remaining)} left`}</span></div>)}
+            {ofBalances(data, `${insMonth}-01`, todayKey).filter((b) => b.taken + b.planned > 0).map((b) => ofIsLop(b.type) ? <div key={b.type.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: INK_DIM }}><span>Loss of Pay (year)</span><span style={{ fontWeight: 700, color: CORAL }}>{ofNum(b.taken + b.planned)} days</span></div> : <div key={b.type.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: INK_DIM }}><span>{b.type.name} balance</span><span style={{ fontWeight: 700, color: b.remaining < 0 ? CORAL : INK }}>{b.remaining < 0 ? `${ofNum(-b.remaining)} excess` : `${ofNum(b.remaining)} left`}</span></div>)}
           </div>
         </Card>
       ) : null}
