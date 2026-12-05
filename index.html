@@ -3825,6 +3825,10 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
   const [tab, setTab] = useState("expense");
   const [newName, setNewName] = useState("");
   const [newAmt, setNewAmt] = useState("");
+  // Expense picker mirrors Today -> Log an Expense: category tile -> subcategory chip -> amount.
+  const expGroupKeys = Object.keys(DAILY_EXPENSE_GROUPS);
+  const [expGroup, setExpGroup] = useState(expGroupKeys[0]);
+  const [expSub, setExpSub] = useState(null);
   const cur = monthly[mk] || {};
   const alloc = cur.allocation || {};
   const rowsOf = (k) => alloc[k] || [];
@@ -3833,9 +3837,18 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
   const eTotal = sum(rowsOf("expense")), sTotal = sum(rowsOf("saving"));
   const free = budget - eTotal - sTotal;
   const spent = spentByGroup(mk);
-  const spentTotal = Object.values(spent).reduce((a, v) => a + v, 0);
+  const spentTotal = Object.entries(spent).filter(([k]) => k.indexOf("|") < 0).reduce((a, [, v]) => a + v, 0);
   const setRows = (kind, rows) => setMonthly((prev) => { const c = prev[mk] || {}; const a = c.allocation || {}; return { ...prev, [mk]: { ...c, allocation: { ...a, [kind]: rows } } }; });
   const addRow = (name, amt) => { const n = (name || "").trim(); if (!n) return; setRows(tab, [...rowsOf(tab), { id: "al" + Date.now() + Math.floor(Math.random() * 1000), name: n, amount: amt === "" || amt == null ? "" : String(amt) }]); };
+  const expSubOptions = DAILY_EXPENSE_GROUPS[expGroup] || [];
+  const expActiveSub = expSub && expSubOptions.includes(expSub) ? expSub : expSubOptions[0];
+  const addExpenseRow = () => {
+    if (!expActiveSub) return;
+    const existing = rowsOf("expense").find((r) => r.group === expGroup && r.name === expActiveSub);
+    if (existing) { setRows("expense", rowsOf("expense").map((r) => (r.id === existing.id ? { ...r, amount: String(newAmt) } : r))); }
+    else setRows("expense", [...rowsOf("expense"), { id: "al" + Date.now() + Math.floor(Math.random() * 1000), name: expActiveSub, group: expGroup, amount: String(newAmt) }]);
+    setNewAmt("");
+  };
   const updRow = (id, patch) => setRows(tab, rowsOf(tab).map((r) => (r.id === id ? { ...r, ...patch } : r)));
   const delRow = (id) => setRows(tab, rowsOf(tab).filter((r) => r.id !== id));
   const prevAlloc = (monthly[allocShiftMonth(mk, -1)] || {}).allocation || {};
@@ -3904,13 +3917,16 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
           <div style={{ marginTop: 12, display: "flex", flexDirection: "column" }}>
             {rows.map((r) => {
               const a = parseFloat(r.amount) || 0;
-              const sp = kind === "expense" ? spent[r.name.toLowerCase()] : undefined;
+              const sp = kind === "expense" ? (r.group ? spent[(r.group + "|" + r.name).toLowerCase()] || 0 : spent[r.name.toLowerCase()]) : undefined;
+              const RIcon = kind === "expense" && r.group ? (EXPENSE_GROUP_ICON[r.group] || Receipt) : null;
+              const rColor = r.group ? (EXPENSE_GROUP_COLOR[r.group] || BRASS) : BRASS;
               return (
                 <div key={r.id} style={{ padding: "9px 0", borderTop: `1px solid ${LINE}` }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    {RIcon ? <div style={{ width: 34, height: 34, borderRadius: 11, background: hexA(rColor, LT_DARK ? 0.22 : 0.13), display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><RIcon size={16} color={rColor} strokeWidth={2.2} /></div> : null}
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 14.5, fontWeight: 700, color: INK, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.name}</div>
-                      <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 1 }}>{budget > 0 ? `${pctOf(a)}% of available` : "\u2014"}{sp !== undefined ? ` \u00b7 spent ${inr(sp)}` : ""}</div>
+                      <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 1 }}>{r.group ? `${r.group} \u00b7 ` : ""}{budget > 0 ? `${pctOf(a)}% of available` : "\u2014"}{sp !== undefined ? ` \u00b7 spent ${inr(sp)}` : ""}</div>
                     </div>
                     <TextField type="number" inputMode="decimal" placeholder="0" aria-label={`${r.name} amount`} value={r.amount} onChange={(e) => updRow(r.id, { amount: e.target.value })} style={{ width: 100, fontFamily: mono, textAlign: "right", fontWeight: 700, padding: "8px 10px" }} />
                     <IconAction onClick={() => delRow(r.id)} title="Remove"><Trash2 size={15} /></IconAction>
@@ -3921,12 +3937,51 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
             })}
             {rows.length === 0 && (
               <div style={{ borderTop: `1px solid ${LINE}`, padding: "18px 0 6px", textAlign: "center", color: INK_FAINT, fontSize: 13.5 }}>
-                Nothing allocated yet. Tap a category below.
+                Nothing allocated yet. {kind === "expense" ? "Pick a category below." : "Tap a category below."}
                 {canCopy && <div style={{ marginTop: 10 }}><button type="button" onClick={copyPrev} style={{ border: `1px solid ${LINE}`, background: "transparent", color: BRASS, borderRadius: 980, padding: "8px 14px", fontSize: 13, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>Copy from {allocMonthName(allocShiftMonth(mk, -1))}</button></div>}
               </div>
             )}
           </div>
 
+          {kind === "expense" ? (
+            <div style={{ marginTop: 10, paddingTop: 12, borderTop: `1px solid ${LINE}` }}>
+              <div className="no-scrollbar" style={{ display: "flex", gap: 10, overflowX: "auto", paddingBottom: 2, WebkitOverflowScrolling: "touch" }}>
+                {expGroupKeys.map((g) => {
+                  const GIcon = EXPENSE_GROUP_ICON[g] || Receipt;
+                  const gColor = EXPENSE_GROUP_COLOR[g] || "#8E8E93";
+                  const sel = expGroup === g;
+                  return (
+                    <button key={g} type="button" onClick={() => { setExpGroup(g); setExpSub(null); }} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, background: "transparent", border: "none", padding: 0, cursor: "pointer", flexShrink: 0, width: 62, fontFamily: "inherit" }}>
+                      <div style={{ width: 52, height: 52, borderRadius: 16, background: hexA(gColor, LT_DARK ? 0.22 : 0.13), border: sel ? `2px solid ${gColor}` : "2px solid transparent", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: sel ? `0 3px 10px ${hexA(gColor, 0.28)}` : "none", transition: "all .18s ease" }}>
+                        <GIcon size={22} color={gColor} strokeWidth={2.2} />
+                      </div>
+                      <span style={{ fontSize: 12, fontWeight: sel ? 700 : 500, color: sel ? gColor : INK_DIM, whiteSpace: "nowrap" }}>{g}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {expSubOptions.length > 0 && (
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8, marginTop: 16 }}>
+                  {expSubOptions.map((sOpt) => {
+                    const done = rowsOf("expense").some((r) => r.group === expGroup && r.name === sOpt);
+                    return <ChipButton block key={sOpt} label={done ? sOpt + " \u2713" : sOpt} icon={SUBCATEGORY_ICON[sOpt]} active={expActiveSub === sOpt} onClick={() => { setExpSub(sOpt); const ex = rowsOf("expense").find((r) => r.group === expGroup && r.name === sOpt); setNewAmt(ex ? String(ex.amount || "") : ""); }} />;
+                  })}
+                </div>
+              )}
+              <div style={{ textAlign: "center", padding: "18px 0 16px", marginTop: 16, background: PANEL_2, borderRadius: 16 }}>
+                <div style={{ fontSize: 12, color: INK_FAINT, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 6, fontWeight: 700 }}>Amount</div>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 4 }}>
+                  <span style={{ fontFamily: mono, fontSize: 20, color: BRASS, fontWeight: 700 }}>&#8377;</span>
+                  <input type="number" inputMode="decimal" placeholder="0" aria-label="Allocation amount" value={newAmt} onChange={(e) => setNewAmt(e.target.value)} style={{ background: "transparent", border: "none", outline: "none", textAlign: "center", color: INK, fontFamily: disp, fontSize: 34, fontWeight: 700, width: 160 }} />
+                </div>
+              </div>
+              <div style={{ marginTop: 14 }}>
+                <button type="button" onClick={addExpenseRow} disabled={!(parseFloat(newAmt) > 0)} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 7, width: "100%", background: parseFloat(newAmt) > 0 ? BRASS : LINE, border: "none", color: "#FFFFFF", borderRadius: 980, padding: "15px 0", fontSize: 16.5, cursor: parseFloat(newAmt) > 0 ? "pointer" : "default", fontFamily: disp, fontWeight: 700 }}>
+                  <Check size={18} strokeWidth={2.6} /> Save Allocation
+                </button>
+              </div>
+            </div>
+          ) : (
           <div style={{ marginTop: 10, paddingTop: 10, borderTop: `1px solid ${LINE}` }}>
             <div style={{ fontSize: 12, color: INK_FAINT, fontWeight: 650, marginBottom: 6 }}>Quick add</div>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -3938,6 +3993,7 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
               <button type="button" onClick={() => { addRow(newName, newAmt); setNewName(""); setNewAmt(""); }} disabled={!newName.trim()} aria-label="Add" style={{ width: 44, flexShrink: 0, border: "none", borderRadius: 12, background: newName.trim() ? BRASS : PANEL_2, color: newName.trim() ? "#fff" : INK_FAINT, display: "flex", alignItems: "center", justifyContent: "center", cursor: newName.trim() ? "pointer" : "default" }}><Plus size={20} /></button>
             </div>
           </div>
+          )}
         </Card>
       ) : (
         <Card style={{ padding: 14, borderRadius: 20 }}>
@@ -10709,7 +10765,7 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
           ) : (
             <>
               {catTab === "allocation" && (
-                <MonthlyAllocation initialMonth={curMonth} monthly={financeMonthly} setMonthly={setFinanceMonthly} availableFor={(mk) => budgetUpToMonth(mk, "onlineBalance") + budgetUpToMonth(mk, "cashBalance") - expensesUpToMonthByMethod(mk, "online") - expensesUpToMonthByMethod(mk, "cash") - cashAdjUpToMonth(mk, "online") - cashAdjUpToMonth(mk, "cash")} spentByGroup={(mk) => { const out = {}; Object.entries(dailyLogs).filter(([d]) => d.slice(0, 7) === mk).forEach(([, log]) => (log.expenses || []).forEach((e) => { const k = String(e.group || "General").toLowerCase(); out[k] = (out[k] || 0) + (Number(e.amount) || 0); })); return out; }} />
+                <MonthlyAllocation initialMonth={curMonth} monthly={financeMonthly} setMonthly={setFinanceMonthly} availableFor={(mk) => budgetUpToMonth(mk, "onlineBalance") + budgetUpToMonth(mk, "cashBalance") - expensesUpToMonthByMethod(mk, "online") - expensesUpToMonthByMethod(mk, "cash") - cashAdjUpToMonth(mk, "online") - cashAdjUpToMonth(mk, "cash")} spentByGroup={(mk) => { const out = {}; Object.entries(dailyLogs).filter(([d]) => d.slice(0, 7) === mk).forEach(([, log]) => (log.expenses || []).forEach((e) => { const k = String(e.group || "General").toLowerCase(); out[k] = (out[k] || 0) + (Number(e.amount) || 0); const k2 = k + "|" + String(e.subcategory || "").toLowerCase(); out[k2] = (out[k2] || 0) + (Number(e.amount) || 0); })); return out; }} />
               )}
               {catTab === "financegoals" && (
                 <>
