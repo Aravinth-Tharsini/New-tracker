@@ -5971,6 +5971,20 @@ function LifeTracker() {
   const budgetUpToMonth = (mk, field) => Object.entries(financeMonthly).filter(([fmk]) => fmk <= mk).reduce((s, [, v]) => s + (parseFloat(v?.[field]) || 0), 0);
   const expensesUpToMonthByMethod = (mk, method) => Object.entries(dailyLogs).filter(([d]) => d.slice(0, 7) <= mk).reduce((s, [, log]) => s + (log.expenses || []).filter((e) => (e.paymentMethod || "online") === method).reduce((s2, e) => s2 + e.amount, 0), 0);
   const [financeMonth, setFinanceMonth] = useState(curMonth);
+  const [showCashAdjust, setShowCashAdjust] = useState(false);
+  const [adjAmount, setAdjAmount] = useState("");
+  const [adjNote, setAdjNote] = useState("");
+  // Cash adjustments reduce Physical / Cash Balance only (cash given away, lost, used outside the app).
+  // They are stored per month inside financeMonthly[mk].cashAdjustments and are NOT counted as expenses.
+  const cashAdjUpToMonth = (mk) => Object.entries(financeMonthly).filter(([fmk]) => fmk <= mk).reduce((s, [, v]) => s + (v?.cashAdjustments || []).reduce((s2, a) => s2 + (parseFloat(a.amount) || 0), 0), 0);
+  const addCashAdjustment = () => {
+    const amt = parseFloat(adjAmount);
+    if (!(amt > 0)) return;
+    const note = adjNote.trim();
+    setFinanceMonthly((prev) => { const cur = prev[curMonth] || {}; return { ...prev, [curMonth]: { ...cur, cashAdjustments: [...(cur.cashAdjustments || []), { id: "ca" + Date.now(), amount: amt, note, date: new Date().toISOString() }] } }; });
+    setAdjAmount(""); setAdjNote(""); setShowCashAdjust(false);
+  };
+  const removeCashAdjustment = (mk, id) => setFinanceMonthly((prev) => { const cur = prev[mk] || {}; return { ...prev, [mk]: { ...cur, cashAdjustments: (cur.cashAdjustments || []).filter((a) => a.id !== id) } }; });
   const [financeViewTab, setFinanceViewTab] = useState("balance"); // "budget" (manual monthly input) | "balance" (read-only running total)
   const setFinanceField = (mk, f, v) => setFinanceMonthly((prev) => ({ ...prev, [mk]: { ...prev[mk], [f]: v } }));
   // Online/Account Balance + Physical/Cash Balance are the two numbers the user actually enters for
@@ -10110,9 +10124,11 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
 
           {catTab === "finance" && (() => {
             const cumulativeOnline = budgetUpToMonth(financeMonth, "onlineBalance") - expensesUpToMonthByMethod(financeMonth, "online");
-            const cumulativeCash = budgetUpToMonth(financeMonth, "cashBalance") - expensesUpToMonthByMethod(financeMonth, "cash");
+            const cumulativeCash = budgetUpToMonth(financeMonth, "cashBalance") - expensesUpToMonthByMethod(financeMonth, "cash") - cashAdjUpToMonth(financeMonth);
             const currentOnline = budgetUpToMonth(curMonth, "onlineBalance") - expensesUpToMonthByMethod(curMonth, "online");
-            const currentCash = budgetUpToMonth(curMonth, "cashBalance") - expensesUpToMonthByMethod(curMonth, "cash");
+            const currentCash = budgetUpToMonth(curMonth, "cashBalance") - expensesUpToMonthByMethod(curMonth, "cash") - cashAdjUpToMonth(curMonth);
+            const adjList = (financeMonthly[curMonth]?.cashAdjustments || []).slice().reverse();
+            const adjAmtNum = parseFloat(adjAmount) || 0;
             return (
               <Card style={{ marginBottom: 12 }}>
                 <SectionLabel>How Much I Have</SectionLabel>
@@ -10165,6 +10181,33 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                       <span style={{ fontSize: 14, color: INK_FAINT, display: "flex", alignItems: "center", gap: 5 }}><Wallet size={13} /> Physical / Cash Balance</span>
                       <span style={{ fontFamily: mono, fontSize: 16, fontWeight: 700, color: currentCash >= 0 ? TEAL : CORAL }}>{currentCash < 0 ? `-${inr(Math.abs(currentCash))}` : inr(currentCash)}</span>
                     </div>
+                    <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                      <button onClick={() => setShowCashAdjust((v) => !v)} style={{ display: "flex", alignItems: "center", gap: 5, background: showCashAdjust ? "rgba(0,113,227,0.10)" : "transparent", border: `1px solid ${showCashAdjust ? BRASS : LINE}`, color: showCashAdjust ? BRASS : INK_DIM, borderRadius: 980, padding: "5px 12px", fontSize: 13, fontWeight: 650, cursor: "pointer", fontFamily: "inherit" }}><Wallet size={13} /> {showCashAdjust ? "Close" : "Adjust cash"}</button>
+                    </div>
+                    {showCashAdjust && (
+                      <div style={{ background: PANEL_2, borderRadius: 16, padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+                        <div style={{ fontSize: 12, color: INK_FAINT, lineHeight: 1.4 }}>Reduce your Physical / Cash Balance (cash given, lost or used outside the app). This is not counted as an expense.</div>
+                        <TextField type="number" value={adjAmount} onChange={(e) => setAdjAmount(e.target.value)} placeholder="Amount to reduce" style={{ width: "100%", fontFamily: mono }} />
+                        <TextField value={adjNote} onChange={(e) => setAdjNote(e.target.value)} placeholder="Reason (optional)" style={{ width: "100%" }} />
+                        {adjAmtNum > currentCash && adjAmtNum > 0 && <div style={{ fontSize: 12, color: CORAL, fontWeight: 600 }}>This is more than your current cash balance.</div>}
+                        <button onClick={addCashAdjustment} disabled={!(adjAmtNum > 0)} style={{ border: "none", borderRadius: 12, padding: "11px 14px", fontSize: 14.5, fontWeight: 750, fontFamily: "inherit", cursor: adjAmtNum > 0 ? "pointer" : "default", background: adjAmtNum > 0 ? BRASS : PANEL, color: adjAmtNum > 0 ? "#fff" : INK_FAINT }}>Reduce cash{adjAmtNum > 0 ? ` by ${inr(adjAmtNum)}` : ""}</button>
+                      </div>
+                    )}
+                    {adjList.length > 0 && (
+                      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                        <div style={{ fontSize: 12, color: INK_FAINT, fontWeight: 700 }}>Cash adjustments · {monthLabel(curMonth)}</div>
+                        {adjList.map((a) => (
+                          <div key={a.id} style={{ display: "flex", alignItems: "center", gap: 8, background: PANEL_2, borderRadius: 10, padding: "6px 10px" }}>
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ fontSize: 13, color: INK, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{a.note || "Cash adjustment"}</div>
+                              <div style={{ fontSize: 11, color: INK_FAINT }}>{formatDMY(a.date)}</div>
+                            </div>
+                            <span style={{ fontFamily: mono, fontSize: 14, fontWeight: 700, color: CORAL }}>-{inr(a.amount)}</span>
+                            <IconAction onClick={() => removeCashAdjustment(curMonth, a.id)} title="Remove adjustment"><Trash2 size={14} /></IconAction>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderTop: `1px solid ${LINE}`, paddingTop: 8, marginTop: 3 }}>
                       <span style={{ fontSize: 14.5, color: INK, fontWeight: 700 }}>Total</span>
                       <span style={{ fontFamily: mono, fontSize: 21, fontWeight: 750, color: (currentOnline + currentCash) >= 0 ? TEAL : CORAL }}>{(currentOnline + currentCash) < 0 ? `-${inr(Math.abs(currentOnline + currentCash))}` : inr(currentOnline + currentCash)}</span>
