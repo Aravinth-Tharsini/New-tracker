@@ -3820,7 +3820,7 @@ const ALLOC_PRESETS = {
 };
 function allocShiftMonth(mk, d) { const [y, m] = mk.split("-").map(Number); const dt = new Date(y, m - 1 + d, 1); return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`; }
 function allocMonthName(mk) { const [y, m] = mk.split("-"); return new Date(Number(y), Number(m) - 1, 1).toLocaleDateString("en-GB", { month: "long" }); }
-function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, availableFor, financeGoals = [] }) {
+function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, availableFor, goalsFunding = () => ({ pool: 0, used: 0 }) }) {
   const [mk, setMk] = useState(initialMonth);
   const [tab, setTab] = useState("expense");
   const [newName, setNewName] = useState("");
@@ -3999,19 +3999,48 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
           )}
         </Card>
       ) : (() => {
-        // ---- Summary: overview + section-wise allocation + current balance ----
+        // ---- Summary: Allocated / Used / Remaining for Expenses, Savings (goals) and Investments ----
+        // Everything below is derived live from dailyLogs (Today -> Log an Expense + investment entries) and the
+        // Finance -> Goals goals, so adding, editing or deleting an entry updates Used and Remaining immediately.
+        const keyOf = (r) => String(r.name || "").toLowerCase();
+        const isInvRow = (r) => keyOf(r) === "investments" || keyOf(r) === "investment";
+        const isGoalRow = (r) => keyOf(r) === "goals" || !!r.goalId;
         const expRows = rowsOf("expense"), savRows = rowsOf("saving");
         const groupMap = {};
         expRows.forEach((r) => { const g = r.group || r.name; const o = groupMap[g] || (groupMap[g] = { name: g, rows: [], alloc: 0 }); o.rows.push(r); o.alloc += parseFloat(r.amount) || 0; });
         const groupList = Object.values(groupMap).map((g) => ({ ...g, spent: spent[g.name.toLowerCase()] || 0 })).sort((x, y) => y.alloc - x.alloc);
         const allocatedKeys = new Set(groupList.map((g) => g.name.toLowerCase()));
         const outside = Object.entries(spent).filter(([k]) => k.indexOf("|") < 0 && k !== "investment" && !allocatedKeys.has(k)).reduce((a, [, v]) => a + v, 0);
-        const spentInAlloc = groupList.reduce((a, g) => a + g.spent, 0);
-        const expLeft = eTotal - spentInAlloc;
-        const invested = spent["investment"] || 0;
-        const SAV_ICON = { "emergency fund": Shield, investments: TrendingUp, investment: TrendingUp, goals: Target };
-        const SAV_COLOR = { "emergency fund": "#FF9500", investments: "#16A34A", investment: "#16A34A", goals: "#5856D6" };
+        const expAlloc = eTotal;
+        const expUsed = groupList.reduce((a, g) => a + g.spent, 0) + outside;
+        const expLeft = expAlloc - expUsed;
+        // Investments
+        const invAlloc = sum(savRows.filter(isInvRow));
+        const invUsed = spent["investment"] || 0;
+        const invLeft = invAlloc - invUsed;
+        // Savings (everything except investments); goals are tracked from Finance -> Goals
+        const gInfo = goalsFunding(mk);
+        const goalRows = savRows.filter(isGoalRow);
+        const otherSavRows = savRows.filter((r) => !isInvRow(r) && !isGoalRow(r));
+        const showGoals = goalRows.length > 0 || gInfo.pool > 0;
+        const goalsAlloc = gInfo.pool, goalsUsed = gInfo.used, goalsLeft = goalsAlloc - goalsUsed;
+        const savAlloc = sum(otherSavRows) + (showGoals ? goalsAlloc : 0);
+        const savUsed = showGoals ? goalsUsed : 0;
+        const savLeft = savAlloc - savUsed;
+        const totAlloc = expAlloc + savAlloc + invAlloc, totUsed = expUsed + savUsed + invUsed, totLeft = totAlloc - totUsed;
         const tile = (Icon, color) => <span style={{ width: 34, height: 34, borderRadius: 11, background: hexA(color, LT_DARK ? 0.22 : 0.13), display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Icon size={16} color={color} strokeWidth={2.2} /></span>;
+        const num = (v, color, bold) => <div style={{ flex: 1, minWidth: 0, textAlign: "right", fontFamily: mono, fontSize: 13, fontWeight: bold ? 800 : 700, color, whiteSpace: "nowrap" }}>{inr(v)}</div>;
+        const remColor = (v) => (v < 0 ? CORAL : TEAL);
+        const sumRow = (label, color, a, u, l, bold) => (
+          <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "9px 0", borderTop: `1px solid ${LINE}` }}>
+            <div style={{ flex: 1.15, minWidth: 0, display: "flex", alignItems: "center", gap: 7 }}>
+              <span style={{ width: 9, height: 9, borderRadius: 5, background: color, flexShrink: 0 }} />
+              <span style={{ fontSize: 14, fontWeight: bold ? 800 : 650, color: INK, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</span>
+            </div>
+            {num(a, INK, bold)}{num(u, INK_DIM, bold)}{num(Math.abs(l), remColor(l), bold)}
+          </div>
+        );
+        const hd = (t) => <div style={{ flex: 1, minWidth: 0, textAlign: "right", fontSize: 10.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase", whiteSpace: "nowrap" }}>{t}</div>;
         const headCard = (label, total, color, rightTop, rightBottom, rightColor) => (
           <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 8 }}>
             <div>
@@ -4021,25 +4050,33 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
             <div style={{ textAlign: "right", fontSize: 12, fontWeight: 650, color: rightColor }}>{rightTop}<div style={{ color: INK_FAINT, fontWeight: 600 }}>{rightBottom}</div></div>
           </div>
         );
+        const emptyMsg = (t) => <div style={{ borderTop: `1px solid ${LINE}`, padding: "16px 0 4px", textAlign: "center", color: INK_FAINT, fontSize: 13.5 }}>{t}</div>;
+        const leftTxt = (v) => (v < 0 ? `${inr(-v)} over` : `${inr(v)} left`);
         return (
           <>
             <Card style={{ padding: 14, borderRadius: 20 }}>
               <div style={{ display: "flex", height: 12, borderRadius: 999, overflow: "hidden", background: PANEL_2 }}>
                 {seg(eTotal, BRASS)}{seg(sTotal, TEAL)}{seg(free > 0 ? free : 0, "transparent")}
               </div>
-              <div style={{ marginTop: 6 }}>
-                {statRow("Current balance", budget, INK_FAINT, "Money available right now")}
-                {statRow("Expenses", eTotal, BRASS, `${pctOf(eTotal)}% of balance`)}
-                {statRow("Savings", sTotal, TEAL, `${pctOf(sTotal)}% of balance`)}
-                {statRow(free < 0 ? "Over by" : "Unallocated", Math.abs(free), free < 0 ? CORAL : TEAL, `${budget > 0 ? Math.abs(Math.round((free / budget) * 100)) : 0}% of balance`)}
+              <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 12, paddingBottom: 6 }}>
+                <div style={{ flex: 1.15 }} />{hd("Allocated")}{hd("Used")}{hd("Remaining")}
+              </div>
+              {sumRow("Expenses", BRASS, expAlloc, expUsed, expLeft)}
+              {sumRow("Savings", TEAL, savAlloc, savUsed, savLeft)}
+              {sumRow("Investments", "#16A34A", invAlloc, invUsed, invLeft)}
+              {sumRow("Total", INK_FAINT, totAlloc, totUsed, totLeft, true)}
+              <div style={{ marginTop: 8, display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12, color: INK_FAINT, borderTop: `1px solid ${LINE}`, paddingTop: 9 }}>
+                <span>Current balance <b style={{ color: INK, fontFamily: mono }}>{inr(budget)}</b></span>
+                <span>{free < 0 ? "Over-allocated" : "Unallocated"} <b style={{ color: free < 0 ? CORAL : TEAL, fontFamily: mono }}>{inr(Math.abs(free))}</b></span>
               </div>
             </Card>
 
             <Card style={{ padding: 12, borderRadius: 20 }}>
-              {headCard("Expense allocation", eTotal, BRASS, eTotal > 0 ? (expLeft < 0 ? `${inr(-expLeft)} over` : `${inr(expLeft)} left`) : "Not set", `${inr(spentInAlloc)} spent`, expLeft < 0 ? CORAL : INK_DIM)}
-              <div style={{ marginTop: 8 }}><ProgressBar pct={eTotal > 0 ? (spentInAlloc / eTotal) * 100 : 0} color={expLeft < 0 ? CORAL : BRASS} /></div>
-              <div style={{ marginTop: 10, display: "flex", flexDirection: "column" }}>
-                {groupList.length === 0 && <div style={{ borderTop: `1px solid ${LINE}`, padding: "16px 0 4px", textAlign: "center", color: INK_FAINT, fontSize: 13.5 }}>No expense allocation yet. Add one in the Expenses tab.</div>}
+              {headCard("Expenses", expAlloc, BRASS, expAlloc > 0 ? leftTxt(expLeft) : "Not set", `${inr(expUsed)} used`, expLeft < 0 ? CORAL : INK_DIM)}
+              <div style={{ marginTop: 8 }}><ProgressBar pct={expAlloc > 0 ? (expUsed / expAlloc) * 100 : 0} color={expLeft < 0 ? CORAL : BRASS} /></div>
+              <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 6 }}>Actual spending from Today {"\u2192"} Log an Expense.</div>
+              <div style={{ marginTop: 6, display: "flex", flexDirection: "column" }}>
+                {groupList.length === 0 && emptyMsg("No expense allocation yet. Add one in the Expenses tab.")}
                 {groupList.map((g) => {
                   const left = g.alloc - g.spent, over = left < 0;
                   const GI = EXPENSE_GROUP_ICON[g.name] || Receipt, gc = EXPENSE_GROUP_COLOR[g.name] || BRASS;
@@ -4050,7 +4087,7 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
                         {tile(GI, gc)}
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div style={{ fontSize: 14.5, fontWeight: 700, color: INK, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{g.name}</div>
-                          <div style={{ fontSize: 11.5, color: over ? CORAL : INK_FAINT, marginTop: 1 }}>{inr(g.spent)} spent {"\u00b7"} {over ? `${inr(-left)} over` : `${inr(left)} left`}</div>
+                          <div style={{ fontSize: 11.5, color: over ? CORAL : INK_FAINT, marginTop: 1 }}>{inr(g.spent)} used {"\u00b7"} {leftTxt(left)}</div>
                         </div>
                         <div style={{ textAlign: "right" }}>
                           <div style={{ fontFamily: mono, fontSize: 15, fontWeight: 800, color: INK }}>{inr(g.alloc)}</div>
@@ -4076,33 +4113,52 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
             </Card>
 
             <Card style={{ padding: 12, borderRadius: 20 }}>
-              {headCard("Savings allocation", sTotal, TEAL, sTotal > 0 ? `${pctOf(sTotal)}% of balance` : "Not set", savRows.length ? `${savRows.length} section${savRows.length === 1 ? "" : "s"}` : "", INK_DIM)}
-              <div style={{ marginTop: 10, display: "flex", flexDirection: "column" }}>
-                {savRows.length === 0 && <div style={{ borderTop: `1px solid ${LINE}`, padding: "16px 0 4px", textAlign: "center", color: INK_FAINT, fontSize: 13.5 }}>No savings allocation yet. Add one in the Savings tab.</div>}
-                {savRows.map((r) => {
-                  const key = String(r.name || "").toLowerCase();
-                  const a = parseFloat(r.amount) || 0;
-                  const isInv = key === "investments" || key === "investment";
-                  const left = a - invested, over = isInv && left < 0;
-                  const SI = SAV_ICON[key] || PiggyBank, sc = SAV_COLOR[key] || TEAL;
-                  return (
-                    <div key={r.id} style={{ padding: "10px 0", borderTop: `1px solid ${LINE}` }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                        {tile(SI, sc)}
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontSize: 14.5, fontWeight: 700, color: INK, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.name}</div>
-                          <div style={{ fontSize: 11.5, color: over ? CORAL : INK_FAINT, marginTop: 1 }}>{isInv ? `${inr(invested)} invested ${"\u00b7"} ${over ? `${inr(-left)} over` : `${inr(left)} left`}` : "Set aside this month"}</div>
-                        </div>
-                        <div style={{ textAlign: "right" }}>
-                          <div style={{ fontFamily: mono, fontSize: 15, fontWeight: 800, color: INK }}>{inr(a)}</div>
-                          <div style={{ fontSize: 11, color: INK_FAINT }}>{pctOf(a)}%</div>
-                        </div>
+              {headCard("Savings", savAlloc, TEAL, savAlloc > 0 ? leftTxt(savLeft) : "Not set", `${inr(savUsed)} used`, savLeft < 0 ? CORAL : INK_DIM)}
+              <div style={{ marginTop: 8 }}><ProgressBar pct={savAlloc > 0 ? (savUsed / savAlloc) * 100 : 0} color={savLeft < 0 ? CORAL : TEAL} /></div>
+              <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 6 }}>Goal contributions from Finance {"\u2192"} Goals.</div>
+              <div style={{ marginTop: 6, display: "flex", flexDirection: "column" }}>
+                {!showGoals && otherSavRows.length === 0 && emptyMsg("No savings allocation yet. Add one in the Savings tab.")}
+                {showGoals && (
+                  <div style={{ padding: "10px 0", borderTop: `1px solid ${LINE}` }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      {tile(Target, "#5856D6")}
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: 14.5, fontWeight: 700, color: INK }}>Goals</div>
+                        <div style={{ fontSize: 11.5, color: goalsLeft < 0 ? CORAL : INK_FAINT, marginTop: 1 }}>{inr(goalsUsed)} used {"\u00b7"} {leftTxt(goalsLeft)}</div>
                       </div>
-                      {isInv && a > 0 && <div style={{ marginTop: 7 }}><ProgressBar pct={(invested / a) * 100} color={over ? CORAL : sc} /></div>}
+                      <div style={{ textAlign: "right" }}>
+                        <div style={{ fontFamily: mono, fontSize: 15, fontWeight: 800, color: INK }}>{inr(goalsAlloc)}</div>
+                        <div style={{ fontSize: 11, color: INK_FAINT }}>to date</div>
+                      </div>
+                    </div>
+                    {goalsAlloc > 0 && <div style={{ marginTop: 7 }}><ProgressBar pct={(goalsUsed / goalsAlloc) * 100} color={goalsLeft < 0 ? CORAL : "#5856D6"} /></div>}
+                  </div>
+                )}
+                {otherSavRows.map((r) => {
+                  const k = keyOf(r), a = parseFloat(r.amount) || 0;
+                  const SI = k === "emergency fund" ? Shield : PiggyBank, sc = k === "emergency fund" ? "#FF9500" : TEAL;
+                  return (
+                    <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 0", borderTop: `1px solid ${LINE}` }}>
+                      {tile(SI, sc)}
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: 14.5, fontWeight: 700, color: INK, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.name}</div>
+                        <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 1 }}>Set aside this month</div>
+                      </div>
+                      <div style={{ textAlign: "right" }}>
+                        <div style={{ fontFamily: mono, fontSize: 15, fontWeight: 800, color: INK }}>{inr(a)}</div>
+                        <div style={{ fontSize: 11, color: INK_FAINT }}>{pctOf(a)}%</div>
+                      </div>
                     </div>
                   );
                 })}
               </div>
+            </Card>
+
+            <Card style={{ padding: 12, borderRadius: 20 }}>
+              {headCard("Investments", invAlloc, "#16A34A", invAlloc > 0 ? leftTxt(invLeft) : "Not set", `${inr(invUsed)} used`, invLeft < 0 ? CORAL : INK_DIM)}
+              <div style={{ marginTop: 8 }}><ProgressBar pct={invAlloc > 0 ? (invUsed / invAlloc) * 100 : 0} color={invLeft < 0 ? CORAL : "#16A34A"} /></div>
+              <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 6 }}>Actual amounts from the investment entries in Finance {"\u2192"} Goals {"\u2192"} Investment.</div>
+              {invAlloc <= 0 && invUsed <= 0 && emptyMsg("No investment allocation yet. Add Investments in the Savings tab.")}
             </Card>
           </>
         );
@@ -6427,6 +6483,18 @@ function LifeTracker() {
   // (summed over every month up to the current one), not from the overall savings balance.
   const goalsAllocatedPool = useMemo(() => Object.keys(financeMonthly).filter((mk) => mk <= curMonth).reduce((sum, mk) => sum + ((((financeMonthly[mk] || {}).allocation || {}).saving) || []).filter((r) => String(r.name || "").toLowerCase() === "goals" || r.goalId).reduce((a, r) => a + (parseFloat(r.amount) || 0), 0), 0), [financeMonthly, curMonth]);
   const financeBalanceAvailable = goalsAllocatedPool - committedTotal;
+  // Goals contributions for the Monthly Allocation summary: allocated pool (all months up to mk) and how much of it
+  // the Finance -> Goals goals have actually used (completed goals + saved + funded shortfall), same rules as financeAllocations.
+  const goalsFundingFor = (mk) => {
+    const pool = Object.keys(financeMonthly).filter((k) => k <= mk).reduce((sum, k) => sum + ((((financeMonthly[k] || {}).allocation || {}).saving) || []).filter((r) => String(r.name || "").toLowerCase() === "goals" || r.goalId).reduce((a, r) => a + (parseFloat(r.amount) || 0), 0), 0);
+    const fg = goals.filter((g) => g.category === "finance");
+    const committed = fg.filter((g) => g.done).reduce((a, g) => a + (Number(g.targetAmount) || 0), 0);
+    const active = fg.filter((g) => !g.done);
+    const savedTotal = active.reduce((a, g) => a + Math.min(Number(g.savedAmount) || 0, Number(g.targetAmount) || 0), 0);
+    const shortfall = active.reduce((a, g) => { const t = Number(g.targetAmount) || 0; return a + Math.max(0, t - Math.min(Number(g.savedAmount) || 0, t)); }, 0);
+    const rem0 = Math.max(0, pool - committed - savedTotal);
+    return { pool, used: committed + savedTotal + Math.min(rem0, shortfall) };
+  };
   const financeAllocations = useMemo(() => {
     if (catTab !== "finance" && catTab !== "financegoals") return {};
     const map = {};
@@ -10876,7 +10944,7 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
           ) : (
             <>
               {catTab === "allocation" && (
-                <MonthlyAllocation initialMonth={curMonth} monthly={financeMonthly} setMonthly={setFinanceMonthly} financeGoals={goals.filter((g) => g.category === "finance" && !g.done).sort((a, b) => (a.sequence || 0) - (b.sequence || 0))} availableFor={(mk) => budgetUpToMonth(mk, "onlineBalance") + budgetUpToMonth(mk, "cashBalance") - expensesUpToMonthByMethod(mk, "online") - expensesUpToMonthByMethod(mk, "cash") - cashAdjUpToMonth(mk, "online") - cashAdjUpToMonth(mk, "cash")} spentByGroup={(mk) => { const out = {}; Object.entries(dailyLogs).filter(([d]) => d.slice(0, 7) === mk).forEach(([, log]) => (log.expenses || []).forEach((e) => { const k = String(e.group || "General").toLowerCase(); out[k] = (out[k] || 0) + (Number(e.amount) || 0); const k2 = k + "|" + String(e.subcategory || "").toLowerCase(); out[k2] = (out[k2] || 0) + (Number(e.amount) || 0); })); return out; }} />
+                <MonthlyAllocation initialMonth={curMonth} monthly={financeMonthly} setMonthly={setFinanceMonthly} goalsFunding={goalsFundingFor} availableFor={(mk) => budgetUpToMonth(mk, "onlineBalance") + budgetUpToMonth(mk, "cashBalance") - expensesUpToMonthByMethod(mk, "online") - expensesUpToMonthByMethod(mk, "cash") - cashAdjUpToMonth(mk, "online") - cashAdjUpToMonth(mk, "cash")} spentByGroup={(mk) => { const out = {}; Object.entries(dailyLogs).filter(([d]) => d.slice(0, 7) === mk).forEach(([, log]) => (log.expenses || []).forEach((e) => { const k = String(e.group || "General").toLowerCase(); out[k] = (out[k] || 0) + (Number(e.amount) || 0); const k2 = k + "|" + String(e.subcategory || "").toLowerCase(); out[k2] = (out[k2] || 0) + (Number(e.amount) || 0); })); return out; }} />
               )}
               {catTab === "financegoals" && (
                 <>
