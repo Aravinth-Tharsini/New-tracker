@@ -4036,9 +4036,13 @@ function ofNormalize(raw) {
   s.yearStart = Number(s.yearStart) === 4 ? 4 : 1;
   s.graceUnit = s.graceUnit === "hr" ? "hr" : "min";
   const days = {}; if (raw.days && typeof raw.days === "object") Object.keys(raw.days).forEach((k) => { const r = raw.days[k]; if (ofValidKey(k) && r && typeof r === "object") days[k] = Object.assign({}, r, { date: k }); });
+  const lts = Array.isArray(raw.leaveTypes) ? raw.leaveTypes.filter((t) => t && t.id).map((t) => Object.assign({ quota: 0, carry: 0, color: "#F59E0B", updatedAt: 0 }, t, { period: t.period === "monthly" ? "monthly" : "yearly" })) : d.leaveTypes;
+  // One-time: monthly leave allocation = 3 days; old leave entries saved as "No deduction" now deduct from the monthly leave.
+  const migr = Object.assign({}, raw.migr && typeof raw.migr === "object" ? raw.migr : {});
+  if (!migr.m3) { migr.m3 = 1; const mt = lts.find((t) => t.period === "monthly" && !t.deleted); if (mt) { mt.quota = 3; mt.updatedAt = Date.now(); Object.keys(days).forEach((k) => { const r = days[k]; if (r && !r.deleted && !r.leaveType && (r.status === "leave" || (r.status === "half" && r.src === "leave"))) days[k] = Object.assign({}, r, { leaveType: mt.id, updatedAt: Date.now() }); }); } }
   return {
     v: 1, settings: s,
-    leaveTypes: Array.isArray(raw.leaveTypes) ? raw.leaveTypes.filter((t) => t && t.id).map((t) => Object.assign({ quota: 0, carry: 0, color: "#F59E0B", updatedAt: 0 }, t, { period: t.period === "monthly" ? "monthly" : "yearly" })) : d.leaveTypes,
+    leaveTypes: lts, migr,
     carryIn: raw.carryIn && typeof raw.carryIn === "object" ? raw.carryIn : {},
     holidays: Array.isArray(raw.holidays) ? raw.holidays.filter((h) => h && h.id && ofValidKey(h.date)) : [],
     days,
@@ -4175,6 +4179,16 @@ function ofActiveMonths(data, year) {
   for (const k in data.days) { const r = data.days[k]; if (r && !r.deleted && k >= year.start && k <= year.end) set[k.slice(0, 7)] = 1; }
   return set;
 }
+// Months that earn monthly leave: from the first month with an entry through the current month (or the last entry), gaps included, so unused leave carries forward.
+function ofEligibleMonths(data, year, todayKey) {
+  const act = Object.keys(ofActiveMonths(data, year)).sort(), out = {};
+  if (!act.length) return out;
+  const ys = year.start.slice(0, 7), ye = year.end.slice(0, 7), tm = todayKey.slice(0, 7), cap = tm > ye ? ye : tm;
+  const last = cap >= ys && cap > act[act.length - 1] ? cap : act[act.length - 1];
+  let [y, m] = act[0].split("-").map(Number);
+  for (let i = 0; i < 24; i++) { const ym = `${y}-${OF_P2(m)}`; if (ym > last) break; out[ym] = 1; m++; if (m > 12) { m = 1; y++; } }
+  return out;
+}
 function ofCarryIn(data, typeId, yearId, todayKey, depth) {
   if (ofIsMonthly(ofLive(data.leaveTypes).find((x) => x.id === typeId))) return 0;
   const man = data.carryIn && data.carryIn[yearId] && data.carryIn[yearId][typeId];
@@ -4188,17 +4202,17 @@ function ofCarryIn(data, typeId, yearId, todayKey, depth) {
 }
 function ofBalances(data, key, todayKey) {
   const year = ofLeaveYear(data, key);
-  const active = ofActiveMonths(data, year), nActive = Object.keys(active).length;
+  const active = ofEligibleMonths(data, year, todayKey), nActive = Object.keys(active).length;
   return ofLive(data.leaveTypes).map((t) => { const ci = ofCarryIn(data, t.id, year.id, todayKey), u = ofLeaveUsed(data, t.id, year, todayKey), q = ofIsMonthly(t) ? (+t.quota || 0) * nActive : (+t.quota || 0), avail = q + ci; return { type: t, year, quota: q, carryIn: ci, available: avail, taken: u.taken, planned: u.planned, remaining: avail - u.taken - u.planned, excess: Math.max(0, u.taken + u.planned - avail), excessTaken: Math.max(0, u.taken - avail) }; });
 }
 // Month-by-month eligibility for a monthly leave type: a month is eligible (quota granted) only if it holds attendance/leave entries.
 function ofMonthlyRows(data, t, year, todayKey) {
-  const act = ofActiveMonths(data, year), a = year.start.split("-").map(Number), rows = []; let cum = 0;
+  const act = ofEligibleMonths(data, year, todayKey), a = year.start.split("-").map(Number), rows = []; let cum = 0;
   for (let i = 0; i < 12; i++) {
     const d = new Date(a[0], a[1] - 1 + i, 1), ym = `${d.getFullYear()}-${OF_P2(d.getMonth() + 1)}`; let used = 0;
     for (const k in data.days) { if (k.slice(0, 7) !== ym) continue; const r = data.days[k]; if (!r || r.deleted || r.leaveType !== t.id) continue; used += r.status === "leave" ? 1 : r.status === "half" ? 0.5 : 0; }
-    const elig = act[ym] ? (+t.quota || 0) : 0; cum += elig - used;
-    rows.push({ ym, active: !!act[ym], elig, used, balance: cum });
+    const elig = act[ym] ? (+t.quota || 0) : 0; const carry = cum; cum += elig - used;
+    rows.push({ ym, active: !!act[ym], elig, used, carry, balance: cum });
   }
   return rows;
 }
@@ -4221,7 +4235,7 @@ function ofProject(data, typeId, days, todayKey) {
   const sim = ofClone(data); days.forEach((d) => { delete sim.days[d.key]; });
   const by = {}; days.forEach((d) => { const y = ofLeaveYear(data, d.key); by[y.id] = by[y.id] || { year: y, use: 0 }; by[y.id].use += d.amount; });
   return Object.keys(by).sort().map((id) => { const b = ofBalances(sim, by[id].year.start, todayKey).find((x) => x.type.id === typeId); let before = b ? b.remaining : 0;
-    if (b && ofIsMonthly(b.type)) { const act = ofActiveMonths(sim, by[id].year), extra = {}; days.forEach((d) => { if (d.key >= by[id].year.start && d.key <= by[id].year.end && !act[d.key.slice(0, 7)]) extra[d.key.slice(0, 7)] = 1; }); before += (+b.type.quota || 0) * Object.keys(extra).length; }
+    if (b && ofIsMonthly(b.type)) { const act = ofEligibleMonths(sim, by[id].year, todayKey), extra = {}; days.forEach((d) => { if (d.key >= by[id].year.start && d.key <= by[id].year.end && !act[d.key.slice(0, 7)]) extra[d.key.slice(0, 7)] = 1; }); before += (+b.type.quota || 0) * Object.keys(extra).length; }
     return { year: by[id].year, use: by[id].use, before, after: before - by[id].use }; });
 }
 function ofApplyLeave(data, o, now) {
@@ -4515,7 +4529,7 @@ function OfSettings({ data, now, setSettings, commit, push, onBack, say, askConf
         {types.map((t) => (
           <OfRowCard key={t.id}>
             <span style={{ width: 10, height: 10, borderRadius: 5, background: t.color, flexShrink: 0 }} />
-            <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 15, fontWeight: 600, color: INK }}>{t.name}</div><div style={{ fontSize: 12.5, color: INK_FAINT }}>{ofNum(+t.quota || 0)} days / {ofIsMonthly(t) ? "month" : "year"} {"\u00b7"} {ofIsMonthly(t) ? `eligible ${ofNum((+t.quota || 0) * Object.keys(ofActiveMonths(data, year)).length)} so far this leave year (months with entries only)` : +t.carry > 0 ? `carry forward up to ${ofNum(+t.carry)}` : "no carry forward"}</div></div>
+            <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 15, fontWeight: 600, color: INK }}>{t.name}</div><div style={{ fontSize: 12.5, color: INK_FAINT }}>{ofNum(+t.quota || 0)} days / {ofIsMonthly(t) ? "month" : "year"} {"\u00b7"} {ofIsMonthly(t) ? `eligible ${ofNum((+t.quota || 0) * Object.keys(ofEligibleMonths(data, year, todayKey)).length)} so far this leave year (unused leave carries forward)` : +t.carry > 0 ? `carry forward up to ${ofNum(+t.carry)}` : "no carry forward"}</div></div>
             <IconBtn title={`Edit ${t.name}`} onClick={() => push({ t: "ltype", init: t })}><Pencil size={17} color={INK_DIM} /></IconBtn>
             <IconBtn title={`Delete ${t.name}`} onClick={() => delType(t)}><Trash2 size={17} color={CORAL} /></IconBtn>
           </OfRowCard>
@@ -4606,6 +4620,7 @@ function OfficeLeave({ data, onChange, onDepth, backRef }) {
   const [toast, setToast] = useState("");
   const [insMonth, setInsMonth] = useState(monthKey());
   const [yearId, setYearId] = useState(() => ofLeaveYear(data, ofKey(new Date())).id);
+  const [monthKey, setMonthKey] = useState(() => ofKey(new Date()).slice(0, 7));
   const [repMode, setRepMode] = useState("month");
   const [openMon, setOpenMon] = useState({});
   const [near, setNear] = useState(null);
@@ -4765,12 +4780,19 @@ function OfficeLeave({ data, onChange, onDepth, backRef }) {
       <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 14.5, fontWeight: 600, color: INK }}>{a.from === a.to ? ofDayLabel(a.from) : `${ofDayLabel(a.from)} \u2013 ${ofDayLabel(a.to)}`}</div><div style={{ fontSize: 12.5, color: INK_FAINT }}>{t ? t.name : "No deduction"} {"\u00b7"} {ofNum(a.total)} day{a.total === 1 ? "" : "s"}{a.note ? ` \u00b7 ${a.note}` : ""}</div></div>
       <IconBtn title="Cancel leave" onClick={() => askConfirm({ title: "Cancel this leave?", body: `${a.from === a.to ? ofDayLabel(a.from) : ofDayLabel(a.from) + " to " + ofDayLabel(a.to)} (${ofNum(a.total)} day${a.total === 1 ? "" : "s"}) will be removed and returned to your balance.`, yesLabel: "Cancel leave", yes: () => { const r = a.id.startsWith("single-") ? { data: ofDelete(data, a.from, new Date()) } : ofCancelApp(data, a.id, new Date()); commit(r.data); } })}><Trash2 size={17} color={CORAL} /></IconBtn>
     </OfRowCard>); };
+  const goYear = (id) => { const y = ofYearById(data, id), tm = todayKey.slice(0, 7); setYearId(id); setMonthKey(tm >= y.start.slice(0, 7) && tm <= y.end.slice(0, 7) ? tm : y.start.slice(0, 7)); };
+  const goMonth = (d) => { const a = monthKey.split("-").map(Number), n = new Date(a[0], a[1] - 1 + d, 1), ym = `${n.getFullYear()}-${OF_P2(n.getMonth() + 1)}`; setMonthKey(ym); setYearId(ofLeaveYear(data, ym + "-01").id); };
   const leaveView = (
     <>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
-        <IconBtn title="Previous leave year" onClick={() => setYearId(String(+yearId - 1))}><ChevronLeft size={20} color={INK_DIM} /></IconBtn>
+        <IconBtn title="Previous leave year" onClick={() => goYear(String(+yearId - 1))}><ChevronLeft size={20} color={INK_DIM} /></IconBtn>
         <div style={{ textAlign: "center" }}><div style={{ fontSize: 16, fontWeight: 800, color: INK, fontFamily: disp }}>Leave year {yr.label}</div><div style={{ fontSize: 12.5, color: INK_FAINT }}>{yr.range}</div></div>
-        <IconBtn title="Next leave year" onClick={() => setYearId(String(+yearId + 1))}><ChevronRight size={20} color={INK_DIM} /></IconBtn>
+        <IconBtn title="Next leave year" onClick={() => goYear(String(+yearId + 1))}><ChevronRight size={20} color={INK_DIM} /></IconBtn>
+      </div>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }} data-testid="leave-month-nav">
+        <IconBtn title="Previous month" onClick={() => goMonth(-1)}><ChevronLeft size={20} color={INK_DIM} /></IconBtn>
+        <div style={{ textAlign: "center" }}><div style={{ fontSize: 15, fontWeight: 700, color: INK }}>{ofMonthName(monthKey)}</div>{monthKey !== todayKey.slice(0, 7) ? <button type="button" onClick={() => { setMonthKey(todayKey.slice(0, 7)); setYearId(ofLeaveYear(data, todayKey).id); }} style={{ background: "transparent", border: "none", color: BRASS, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", padding: 0 }}>Go to current month</button> : <div style={{ fontSize: 12.5, color: INK_FAINT }}>Current month</div>}</div>
+        <IconBtn title="Next month" onClick={() => goMonth(1)}><ChevronRight size={20} color={INK_DIM} /></IconBtn>
       </div>
       {bals.length === 0 ? <Card style={{ padding: 14, borderRadius: 18 }}><div style={{ fontSize: 14, color: INK_DIM }}>No leave types yet. Add them in Office settings.</div></Card> : null}
       {bals.map((b) => { const used = b.taken + b.planned, pct = b.available > 0 ? Math.min(100, (used / b.available) * 100) : used > 0 ? 100 : 0; return (
@@ -4783,6 +4805,7 @@ function OfficeLeave({ data, onChange, onDepth, backRef }) {
           <div style={{ height: 6, background: PANEL_2, borderRadius: 3, margin: "9px 0 7px", overflow: "hidden" }}><div style={{ width: `${pct}%`, height: "100%", background: b.remaining < 0 ? CORAL : b.type.color, borderRadius: 3 }} /></div>
           <div style={{ fontSize: 12.5, color: INK_DIM }}>Available {ofNum(b.available)}{b.carryIn > 0 ? ` (${ofNum(b.quota)} + ${ofNum(b.carryIn)} carried)` : ""} {"\u00b7"} Used {ofNum(b.taken)} {"\u00b7"} Planned {ofNum(b.planned)}</div>
           {b.excess > 0 ? <div data-testid={`excess-${b.type.id}`} style={{ fontSize: 13, color: CORAL, fontWeight: 700, marginTop: 6, background: "rgba(255,59,48,0.12)", borderRadius: 10, padding: "6px 10px" }}>Excess leave: {ofNum(b.excess)} day{b.excess === 1 ? "" : "s"} beyond your available {ofNum(b.available)}{b.excessTaken > 0 && b.excessTaken !== b.excess ? ` (${ofNum(b.excessTaken)} already taken)` : ""}</div> : null}
+          {ofIsMonthly(b.type) ? (() => { const mr = ofMonthlyRows(data, b.type, yr, todayKey).find((r) => r.ym === monthKey); return mr ? <div data-testid={`month-${b.type.id}`} style={{ fontSize: 13, color: INK_DIM, marginTop: 6 }}>{ofMonthName(monthKey)}: allocation {ofNum(mr.elig)} {"\u00b7"} carried forward {ofNum(mr.carry)} {"\u00b7"} taken {ofNum(mr.used)} {"\u00b7"} <b style={{ color: mr.balance < 0 ? CORAL : INK }}>{mr.balance < 0 ? `${ofNum(-mr.balance)} excess` : `${ofNum(mr.balance)} left`}</b></div> : null; })() : null}
           {ofIsMonthly(b.type) ? (
             <>
               <button type="button" onClick={() => setOpenMon((o) => ({ ...o, [b.type.id]: !o[b.type.id] }))} style={{ background: "transparent", border: "none", color: BRASS, fontSize: 13, fontWeight: 700, padding: "8px 0 0", cursor: "pointer", fontFamily: "inherit" }}>{openMon[b.type.id] ? "Hide monthly details" : "Show monthly details"}</button>
@@ -4794,7 +4817,7 @@ function OfficeLeave({ data, onChange, onDepth, backRef }) {
                       {ofMonthlyRows(data, b.type, yr, todayKey).filter((r) => r.active).map((r) => <tr key={r.ym} style={{ borderTop: `1px solid ${LINE}` }}><td style={{ padding: "4px 3px", color: INK }}>{OF_MON[+r.ym.slice(5) - 1]} {r.ym.slice(2, 4)}</td><td style={{ textAlign: "right", padding: "4px 3px" }}>{ofNum(r.elig)}</td><td style={{ textAlign: "right", padding: "4px 3px" }}>{ofNum(r.used)}</td><td style={{ textAlign: "right", padding: "4px 3px", fontWeight: 700, color: r.balance < 0 ? CORAL : INK }}>{r.balance < 0 ? `${ofNum(-r.balance)} excess` : ofNum(r.balance)}</td></tr>)}
                     </tbody>
                   </table>
-                  <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 4 }}>Quota is granted only for months that have entries. Balance is cumulative through the year.</div>
+                  <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 4 }}>Each month adds the allocation from your first entry up to the current month. Unused leave carries forward.</div>
                 </div>
               ) : null}
             </>
