@@ -6333,7 +6333,10 @@ function LifeTracker() {
   }, [financeMonthly, dailyLogs]);
   const financeGoalsAll = goals.filter((g) => g.category === "finance");
   const committedTotal = financeGoalsAll.filter((g) => g.done).reduce((s, g) => s + (g.targetAmount || 0), 0);
-  const financeBalanceAvailable = totalSavingsPool - committedTotal;
+  // Goals are funded only from money allocated to "Goals" in Monthly Allocation -> Savings
+  // (summed over every month up to the current one), not from the overall savings balance.
+  const goalsAllocatedPool = useMemo(() => Object.keys(financeMonthly).filter((mk) => mk <= curMonth).reduce((sum, mk) => sum + ((((financeMonthly[mk] || {}).allocation || {}).saving) || []).filter((r) => String(r.name || "").toLowerCase() === "goals" || r.goalId).reduce((a, r) => a + (parseFloat(r.amount) || 0), 0), 0), [financeMonthly, curMonth]);
+  const financeBalanceAvailable = goalsAllocatedPool - committedTotal;
   const financeAllocations = useMemo(() => {
     if (catTab !== "finance" && catTab !== "financegoals") return {};
     const map = {};
@@ -10835,7 +10838,8 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                     // Money set aside in Planner -> Monthly Allocation -> Savings for this month.
                     const saveRows = (((financeMonthly[curMonth] || {}).allocation || {}).saving) || [];
                     const isInv = financeGoalView === "investment";
-                    const allocated = saveRows.filter((r) => { const n = String(r.name || "").toLowerCase(); return isInv ? (n === "investments" || n === "investment") : (n === "goals" || !!r.goalId); }).reduce((a, r) => a + (parseFloat(r.amount) || 0), 0);
+                    const monthAlloc = saveRows.filter((r) => { const n = String(r.name || "").toLowerCase(); return isInv ? (n === "investments" || n === "investment") : (n === "goals" || !!r.goalId); }).reduce((a, r) => a + (parseFloat(r.amount) || 0), 0);
+                    const allocated = isInv ? monthAlloc : goalsAllocatedPool;
                     const invested = isInv ? Object.entries(dailyLogs).filter(([d]) => d.slice(0, 7) === curMonth).reduce((a, [, log]) => a + (log.expenses || []).filter((e) => e.group === "Investment").reduce((x, e) => x + (Number(e.amount) || 0), 0), 0) : 0;
                     const left = allocated - invested;
                     const col = (label, val, color) => (
@@ -10847,7 +10851,8 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                     return (
                       <Card style={{ marginBottom: 8, padding: 12, borderRadius: 20 }}>
                         <div style={{ display: "flex", gap: 10 }}>
-                          {col("Allocated this month", allocated, BRASS)}
+                          {col(isInv ? "Allocated this month" : "Allocated for goals", allocated, BRASS)}
+                          {!isInv && col("This month", monthAlloc, INK)}
                           {isInv && col("Invested", invested, TEAL)}
                           {isInv && col(left < 0 ? "Over by" : "Left", Math.abs(left), left < 0 ? CORAL : INK)}
                         </div>
