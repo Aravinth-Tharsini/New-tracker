@@ -3823,7 +3823,9 @@ function allocMonthName(mk) { const [y, m] = mk.split("-"); return new Date(Numb
 function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, availableFor, goalsFunding = () => ({ pool: 0, used: 0 }) }) {
   const [mk, setMk] = useState(initialMonth);
   const [tab, setTab] = useState("expense");
-  const [yr, setYr] = useState(Number(String(initialMonth).slice(0, 4)) || new Date().getFullYear());
+  const [cmpMode, setCmpMode] = useState("month");
+  const [cm, setCm] = useState(initialMonth);
+  const [cy, setCy] = useState(Number(String(initialMonth).slice(0, 4)) || new Date().getFullYear());
   const [newName, setNewName] = useState("");
   const [newAmt, setNewAmt] = useState("");
   // Expense picker mirrors Today -> Log an Expense: category tile -> subcategory chip -> amount.
@@ -3854,7 +3856,7 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
   const updRow = (id, patch) => setRows(tab, rowsOf(tab).map((r) => (r.id === id ? { ...r, ...patch } : r)));
   const delRow = (id) => setRows(tab, rowsOf(tab).filter((r) => r.id !== id));
   const prevAlloc = (monthly[allocShiftMonth(mk, -1)] || {}).allocation || {};
-  const canCopy = tab !== "summary" && tab !== "yearly" && rowsOf(tab).length === 0 && (prevAlloc[tab] || []).length > 0;
+  const canCopy = tab !== "summary" && rowsOf(tab).length === 0 && (prevAlloc[tab] || []).length > 0;
   const copyPrev = () => setRows(tab, (prevAlloc[tab] || []).map((r, i) => ({ ...r, id: "al" + Date.now() + i })));
   const pctOf = (v) => (budget > 0 ? Math.round((v / budget) * 100) : 0);
   const kind = tab === "saving" ? "saving" : "expense";
@@ -3900,12 +3902,12 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
         );
       })()}
       <div style={{ display: "flex", background: PANEL_2, borderRadius: 14, padding: 3, gap: 2 }}>
-        {[["expense", "Expenses"], ["saving", "Savings"], ["summary", "Summary"], ["yearly", "Yearly"]].map(([k, l]) => (
+        {[["expense", "Expenses"], ["saving", "Savings"], ["summary", "Summary"]].map(([k, l]) => (
           <button key={k} type="button" onClick={() => { setTab(k); setNewName(""); setNewAmt(""); }} style={{ flex: 1, minWidth: 0, border: "none", borderRadius: 11, padding: "8px 4px", fontSize: 13.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", background: tab === k ? PANEL : "transparent", color: tab === k ? INK : INK_FAINT, boxShadow: tab === k ? "0 1px 4px rgba(0,0,0,.10)" : "none" }}>{l}</button>
         ))}
       </div>
 
-      {tab !== "summary" && tab !== "yearly" ? (
+      {tab !== "summary" ? (
         <Card style={{ padding: 12, borderRadius: 20 }}>
           <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 8 }}>
             <div>
@@ -3999,130 +4001,7 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
           </div>
           )}
         </Card>
-      ) : tab === "yearly" ? (() => {
-        // ---- Yearly: month-by-month allocation history for a year + comparison with the previous year ----
-        const MS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-        const isInv = (r) => { const n = String(r.name || "").toLowerCase(); return n === "investments" || n === "investment"; };
-        const monthData = (y, i) => {
-          const k = `${y}-${String(i + 1).padStart(2, "0")}`;
-          const al = (monthly[k] || {}).allocation || {};
-          const ex = al.expense || [], sv = al.saving || [];
-          const invA = sum(sv.filter(isInv)), savA = sum(sv) - invA, expA = sum(ex);
-          const sp = spentByGroup(k);
-          const invU = sp["investment"] || 0;
-          const expU = Object.entries(sp).filter(([q]) => q.indexOf("|") < 0 && q !== "investment").reduce((a, [, v]) => a + v, 0);
-          const alloc = expA + savA + invA, used = expU + invU;
-          return { k, m: MS[i], expA, savA, invA, alloc, expU, invU, used, bal: alloc - used, has: alloc > 0 || used > 0 };
-        };
-        const build = (y) => { const months = MS.map((_, i) => monthData(y, i)); const t = months.reduce((o, m) => ({ alloc: o.alloc + m.alloc, used: o.used + m.used, expA: o.expA + m.expA, savA: o.savA + m.savA, invA: o.invA + m.invA }), { alloc: 0, used: 0, expA: 0, savA: 0, invA: 0 }); return { months, ...t, bal: t.alloc - t.used, active: months.filter((m) => m.has).length }; };
-        const cur = build(yr), prv = build(yr - 1);
-        const maxBar = Math.max(1, ...cur.months.map((m) => Math.max(m.alloc, m.used)));
-        const maxCmp = Math.max(1, ...cur.months.map((m) => m.used), ...prv.months.map((m) => m.used));
-        const chg = (c, p) => (p > 0 ? Math.round(((c - p) / p) * 100) : null);
-        const chgTxt = (c, p) => { const v = chg(c, p); return v === null ? "\u2014" : `${v > 0 ? "+" : ""}${v}%`; };
-        const usePct = cur.alloc > 0 ? Math.round((cur.used / cur.alloc) * 100) : 0;
-        const peak = cur.months.reduce((b, m) => (m.used > b.used ? m : b), cur.months[0]);
-        const arrow = (label, onClick) => <button type="button" onClick={onClick} aria-label={label === "\u2039" ? "Previous year" : "Next year"} style={{ width: 34, height: 34, borderRadius: 11, border: `1px solid ${LINE}`, background: "transparent", color: INK, fontSize: 20, fontWeight: 700, lineHeight: 1, cursor: "pointer", fontFamily: "inherit" }}>{label}</button>;
-        const hd = (t, f) => <div style={{ flex: f || 1, minWidth: 0, textAlign: "right", fontSize: 10.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase", whiteSpace: "nowrap" }}>{t}</div>;
-        const cell = (v, color, bold, f) => <div style={{ flex: f || 1, minWidth: 0, textAlign: "right", fontFamily: mono, fontSize: 12.5, fontWeight: bold ? 800 : 700, color, whiteSpace: "nowrap" }}>{v}</div>;
-        const cmpRow = (label, c, p, spendLike) => {
-          const v = chg(c, p);
-          const col = v === null || v === 0 ? INK_FAINT : (spendLike ? (v > 0 ? CORAL : TEAL) : INK);
-          return (
-            <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "9px 0", borderTop: `1px solid ${LINE}` }}>
-              <div style={{ flex: 1.1, minWidth: 0, fontSize: 14, fontWeight: 650, color: INK }}>{label}</div>
-              {cell(inr(c), INK, true)}{cell(inr(p), INK_DIM)}{cell(chgTxt(c, p), col, true, 0.8)}
-            </div>
-          );
-        };
-        return (
-          <>
-            <Card style={{ padding: 14, borderRadius: 20 }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                {arrow("\u2039", () => setYr(yr - 1))}
-                <div style={{ textAlign: "center" }}>
-                  <div style={{ fontFamily: disp, fontSize: 22, fontWeight: 800, color: INK }}>{yr}</div>
-                  <div style={{ fontSize: 11.5, color: INK_FAINT }}>{cur.active} month{cur.active === 1 ? "" : "s"} with data</div>
-                </div>
-                {arrow("\u203a", () => setYr(yr + 1))}
-              </div>
-              <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-                {[["Allocated", cur.alloc, INK, PANEL_2], ["Used", cur.used, BRASS, "rgba(0,113,227,0.09)"], [cur.bal < 0 ? "Over by" : "Balance", Math.abs(cur.bal), cur.bal < 0 ? CORAL : TEAL, cur.bal < 0 ? "rgba(255,59,48,0.09)" : "rgba(38,160,106,0.10)"]].map(([l, v, c, bg]) => (
-                  <div key={l} style={{ flex: 1, minWidth: 0, background: bg, borderRadius: 16, padding: "9px 10px" }}>
-                    <div style={{ fontSize: 10.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase", whiteSpace: "nowrap" }}>{l}</div>
-                    <div style={{ fontFamily: mono, fontSize: 15, fontWeight: 800, color: c, marginTop: 4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{inr(v)}</div>
-                  </div>
-                ))}
-              </div>
-              <div style={{ marginTop: 10 }}><ProgressBar pct={cur.alloc > 0 ? (cur.used / cur.alloc) * 100 : 0} color={cur.used > cur.alloc ? CORAL : BRASS} /></div>
-              <div style={{ fontSize: 12, color: INK_FAINT, marginTop: 6 }}>{usePct}% of the year's allocation used{peak && peak.used > 0 ? ` \u00b7 highest spend ${peak.m} (${inr(peak.used)})` : ""}</div>
-            </Card>
-
-            <Card style={{ padding: 14, borderRadius: 20 }}>
-              <div style={{ fontSize: 11.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase" }}>Month-wise allocation vs used</div>
-              <div style={{ display: "flex", alignItems: "flex-end", gap: 3, height: 96, marginTop: 12 }}>
-                {cur.months.map((m) => (
-                  <div key={m.k} style={{ flex: 1, minWidth: 0, height: "100%", display: "flex", alignItems: "flex-end", justifyContent: "center", gap: 2 }}>
-                    <div style={{ width: "42%", height: `${(m.alloc / maxBar) * 100}%`, minHeight: m.alloc > 0 ? 2 : 0, background: BRASS, opacity: 0.3, borderRadius: 3 }} />
-                    <div style={{ width: "42%", height: `${(m.used / maxBar) * 100}%`, minHeight: m.used > 0 ? 2 : 0, background: m.used > m.alloc && m.alloc > 0 ? CORAL : BRASS, borderRadius: 3 }} />
-                  </div>
-                ))}
-              </div>
-              <div style={{ display: "flex", gap: 3, marginTop: 5 }}>{cur.months.map((m) => <div key={m.k} style={{ flex: 1, minWidth: 0, textAlign: "center", fontSize: 9.5, color: INK_FAINT }}>{m.m.slice(0, 1)}</div>)}</div>
-              <div style={{ display: "flex", gap: 14, marginTop: 8, fontSize: 11.5, color: INK_FAINT }}>
-                <span><span style={{ display: "inline-block", width: 9, height: 9, borderRadius: 3, background: BRASS, opacity: 0.3, marginRight: 5 }} />Allocated</span>
-                <span><span style={{ display: "inline-block", width: 9, height: 9, borderRadius: 3, background: BRASS, marginRight: 5 }} />Used</span>
-              </div>
-            </Card>
-
-            <Card style={{ padding: 14, borderRadius: 20 }}>
-              <div style={{ fontSize: 11.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase", marginBottom: 6 }}>Monthly history {yr}</div>
-              <div style={{ display: "flex", alignItems: "center", gap: 6, paddingBottom: 6 }}>
-                <div style={{ flex: 0.7 }} />{hd("Allocated")}{hd("Used")}{hd("Balance")}
-              </div>
-              {cur.months.map((m) => (
-                <div key={m.k} style={{ padding: "8px 0", borderTop: `1px solid ${LINE}`, opacity: m.has ? 1 : 0.45 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                    <div style={{ flex: 0.7, minWidth: 0, fontSize: 14, fontWeight: 700, color: INK }}>{m.m}</div>
-                    {cell(m.has ? inr(m.alloc) : "\u2014", INK, true)}{cell(m.has ? inr(m.used) : "\u2014", INK_DIM)}{cell(m.has ? inr(Math.abs(m.bal)) : "\u2014", m.bal < 0 ? CORAL : TEAL, true)}
-                  </div>
-                  {m.has && <div style={{ fontSize: 11, color: INK_FAINT, marginTop: 3 }}>Exp {inr(m.expA)} {"\u00b7"} Sav {inr(m.savA)} {"\u00b7"} Inv {inr(m.invA)}</div>}
-                </div>
-              ))}
-              <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "9px 0 0", borderTop: `1px solid ${LINE}` }}>
-                <div style={{ flex: 0.7, fontSize: 14, fontWeight: 800, color: INK }}>Total</div>
-                {cell(inr(cur.alloc), INK, true)}{cell(inr(cur.used), INK_DIM, true)}{cell(inr(Math.abs(cur.bal)), cur.bal < 0 ? CORAL : TEAL, true)}
-              </div>
-            </Card>
-
-            <Card style={{ padding: 14, borderRadius: 20 }}>
-              <div style={{ fontSize: 11.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase", marginBottom: 6 }}>{yr} vs {yr - 1}</div>
-              <div style={{ display: "flex", alignItems: "center", gap: 6, paddingBottom: 6 }}>
-                <div style={{ flex: 1.1 }} />{hd(String(yr))}{hd(String(yr - 1))}{hd("Change", 0.8)}
-              </div>
-              {cmpRow("Allocated", cur.alloc, prv.alloc, false)}
-              {cmpRow("Expenses alloc.", cur.expA, prv.expA, false)}
-              {cmpRow("Savings alloc.", cur.savA, prv.savA, false)}
-              {cmpRow("Investments alloc.", cur.invA, prv.invA, false)}
-              {cmpRow("Used", cur.used, prv.used, true)}
-              <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 10 }}>Monthly spending, {yr} vs {yr - 1}</div>
-              <div style={{ display: "flex", alignItems: "flex-end", gap: 3, height: 80, marginTop: 8 }}>
-                {cur.months.map((m, i) => (
-                  <div key={m.k} style={{ flex: 1, minWidth: 0, height: "100%", display: "flex", alignItems: "flex-end", justifyContent: "center", gap: 2 }}>
-                    <div style={{ width: "42%", height: `${(prv.months[i].used / maxCmp) * 100}%`, minHeight: prv.months[i].used > 0 ? 2 : 0, background: INK_FAINT, opacity: 0.5, borderRadius: 3 }} />
-                    <div style={{ width: "42%", height: `${(m.used / maxCmp) * 100}%`, minHeight: m.used > 0 ? 2 : 0, background: BRASS, borderRadius: 3 }} />
-                  </div>
-                ))}
-              </div>
-              <div style={{ display: "flex", gap: 3, marginTop: 5 }}>{cur.months.map((m) => <div key={m.k} style={{ flex: 1, minWidth: 0, textAlign: "center", fontSize: 9.5, color: INK_FAINT }}>{m.m.slice(0, 1)}</div>)}</div>
-              <div style={{ display: "flex", gap: 14, marginTop: 8, fontSize: 11.5, color: INK_FAINT }}>
-                <span><span style={{ display: "inline-block", width: 9, height: 9, borderRadius: 3, background: INK_FAINT, opacity: 0.5, marginRight: 5 }} />{yr - 1}</span>
-                <span><span style={{ display: "inline-block", width: 9, height: 9, borderRadius: 3, background: BRASS, marginRight: 5 }} />{yr}</span>
-              </div>
-            </Card>
-          </>
-        );
-      })() : (() => {
+      ) : (() => {
         // ---- Summary: Allocated / Used / Remaining for Expenses, Savings (goals) and Investments ----
         // Everything below is derived live from dailyLogs (Today -> Log an Expense + investment entries) and the
         // Finance -> Goals goals, so adding, editing or deleting an entry updates Used and Remaining immediately.
@@ -4209,28 +4088,9 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
               const shown = items.filter((it) => it.alloc > 0 || it.used > 0);
               const itemsAlloc = shown.reduce((a, it) => a + it.alloc, 0);
               const pieBase = Math.max(budget, itemsAlloc, 1);
-              const unalloc = Math.max(0, budget - itemsAlloc);
               const pct = (v) => { const x = (v / pieBase) * 100; return x > 0 && x < 1 ? "<1%" : `${Math.round(x)}%`; };
-              const pieData = shown.filter((it) => it.alloc > 0).map((it) => ({ label: it.name, value: it.alloc, color: it.color })).concat(unalloc > 0 ? [{ label: "Unallocated", value: unalloc, color: LINE }] : []);
               return (
                 <>
-                  <Card style={{ padding: 14, borderRadius: 20 }}>
-                    <div style={{ fontSize: 11.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase", marginBottom: 10 }}>Allocation split</div>
-                    {itemsAlloc <= 0 ? emptyMsg("Nothing allocated yet.") : (
-                      <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-                        <DonutChart data={pieData} size={132} strokeWidth={22} centerLabel="Allocated" centerValue={inr(itemsAlloc)} />
-                        <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 7 }}>
-                          {pieData.map((d, i) => (
-                            <div key={i} style={{ display: "flex", alignItems: "center", gap: 7 }}>
-                              <span style={{ width: 9, height: 9, borderRadius: 5, background: d.color, flexShrink: 0 }} />
-                              <span style={{ flex: 1, minWidth: 0, fontSize: 12.5, fontWeight: 600, color: INK, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{d.label}</span>
-                              <span style={{ fontFamily: mono, fontSize: 12.5, fontWeight: 800, color: INK }}>{pct(d.value)}</span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </Card>
                   <Card style={{ padding: 14, borderRadius: 20 }}>
                     <div style={{ fontSize: 11.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase", marginBottom: 4 }}>Individual allocation</div>
                     {shown.length === 0 ? emptyMsg("Nothing allocated yet.") : shown.map((it) => {
@@ -4255,6 +4115,88 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
                         </div>
                       );
                     })}
+                  <Card style={{ padding: 14, borderRadius: 20 }}>
+                    {(() => {
+                      const MS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+                      const isInvN = (r) => { const n = String(r.name || "").toLowerCase(); return n === "investments" || n === "investment"; };
+                      const mData = (k) => {
+                        const al = (monthly[k] || {}).allocation || {};
+                        const ex = al.expense || [], sv = al.saving || [];
+                        const invA = sum(sv.filter(isInvN)), savA = sum(sv) - invA, expA = sum(ex);
+                        const sp = spentByGroup(k);
+                        const invU = sp["investment"] || 0;
+                        const expU = Object.entries(sp).filter(([q]) => q.indexOf("|") < 0 && q !== "investment").reduce((a, [, v]) => a + v, 0);
+                        const alloc = expA + savA + invA, used = expU + invU;
+                        return { k, expA, savA, invA, alloc, used, bal: alloc - used, has: alloc > 0 || used > 0 };
+                      };
+                      const addUp = (list) => list.reduce((o, m) => ({ expA: o.expA + m.expA, savA: o.savA + m.savA, invA: o.invA + m.invA, alloc: o.alloc + m.alloc, used: o.used + m.used }), { expA: 0, savA: 0, invA: 0, alloc: 0, used: 0 });
+                      const yMonths = (y) => MS.map((_, i) => mData(`${y}-${String(i + 1).padStart(2, "0")}`));
+                      const monthly_ = cmpMode === "month";
+                      let c, p, cLabel, pLabel, title, history = null;
+                      if (monthly_) {
+                        const pk = allocShiftMonth(cm, -1);
+                        c = mData(cm); p = mData(pk);
+                        const sh = (k) => `${MS[Number(k.slice(5, 7)) - 1]} ${k.slice(2, 4)}`;
+                        cLabel = sh(cm); pLabel = sh(pk); title = `${allocMonthName(cm)} ${cm.slice(0, 4)}`;
+                      } else {
+                        history = yMonths(cy);
+                        c = addUp(history); p = addUp(yMonths(cy - 1));
+                        cLabel = String(cy); pLabel = String(cy - 1); title = String(cy);
+                      }
+                      const bal = (o) => o.alloc - o.used;
+                      const chg = (a, b) => (b > 0 ? Math.round(((a - b) / b) * 100) : null);
+                      const chgTxt = (a, b) => { const v = chg(a, b); return v === null ? "\u2014" : `${v > 0 ? "+" : ""}${v}%`; };
+                      const cell = (v, color, bold, f) => <div style={{ flex: f || 1, minWidth: 0, textAlign: "right", fontFamily: mono, fontSize: 12.5, fontWeight: bold ? 800 : 700, color, whiteSpace: "nowrap" }}>{v}</div>;
+                      const hd = (t, f) => <div style={{ flex: f || 1, minWidth: 0, textAlign: "right", fontSize: 10.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase", whiteSpace: "nowrap" }}>{t}</div>;
+                      const arrow = (txt, label, onClick) => <button type="button" onClick={onClick} aria-label={label} style={{ width: 34, height: 34, borderRadius: 11, border: `1px solid ${LINE}`, background: "transparent", color: INK, fontSize: 20, fontWeight: 700, lineHeight: 1, cursor: "pointer", fontFamily: "inherit" }}>{txt}</button>;
+                      const row = (label, a, b, spendLike) => {
+                        const v = chg(a, b);
+                        const col = v === null || v === 0 || !spendLike ? INK_FAINT : (v > 0 ? CORAL : TEAL);
+                        return (
+                          <div key={label} style={{ display: "flex", alignItems: "center", gap: 6, padding: "9px 0", borderTop: `1px solid ${LINE}` }}>
+                            <div style={{ flex: 1.1, minWidth: 0, fontSize: 13.5, fontWeight: 650, color: INK }}>{label}</div>
+                            {cell(inr(a), INK, true)}{cell(inr(b), INK_DIM)}{cell(chgTxt(a, b), col, true, 0.8)}
+                          </div>
+                        );
+                      };
+                      return (
+                        <>
+                          <div style={{ display: "flex", background: PANEL_2, borderRadius: 14, padding: 3, gap: 2 }}>
+                            {[["month", "Monthly"], ["year", "Yearly"]].map(([k, l]) => (
+                              <button key={k} type="button" onClick={() => setCmpMode(k)} style={{ flex: 1, minWidth: 0, border: "none", borderRadius: 11, padding: "7px 4px", fontSize: 13, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", background: cmpMode === k ? PANEL : "transparent", color: cmpMode === k ? INK : INK_FAINT, boxShadow: cmpMode === k ? "0 1px 4px rgba(0,0,0,.10)" : "none" }}>{l}</button>
+                            ))}
+                          </div>
+                          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, margin: "12px 0 8px" }}>
+                            {arrow("\u2039", "Previous", () => (monthly_ ? setCm(allocShiftMonth(cm, -1)) : setCy(cy - 1)))}
+                            <div style={{ fontFamily: disp, fontSize: 17, fontWeight: 800, color: INK }}>{title}</div>
+                            {arrow("\u203a", "Next", () => (monthly_ ? setCm(allocShiftMonth(cm, 1)) : setCy(cy + 1)))}
+                          </div>
+                          <div style={{ display: "flex", alignItems: "center", gap: 6, paddingBottom: 6 }}>
+                            <div style={{ flex: 1.1 }} />{hd(cLabel)}{hd(pLabel)}{hd("Change", 0.8)}
+                          </div>
+                          {row("Allocated", c.alloc, p.alloc, false)}
+                          {row("Expenses", c.expA, p.expA, false)}
+                          {row("Savings", c.savA, p.savA, false)}
+                          {row("Investments", c.invA, p.invA, false)}
+                          {row("Used", c.used, p.used, true)}
+                          {row(bal(c) < 0 ? "Over by" : "Balance", Math.abs(bal(c)), Math.abs(bal(p)), false)}
+                          {history && (
+                            <div style={{ marginTop: 14 }}>
+                              <div style={{ fontSize: 11.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase", marginBottom: 6 }}>Month-wise {cy}</div>
+                              <div style={{ display: "flex", alignItems: "center", gap: 6, paddingBottom: 6 }}>
+                                <div style={{ flex: 0.7 }} />{hd("Allocated")}{hd("Used")}{hd("Balance")}
+                              </div>
+                              {history.map((m, i) => (
+                                <div key={m.k} style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 0", borderTop: `1px solid ${LINE}`, opacity: m.has ? 1 : 0.45 }}>
+                                  <div style={{ flex: 0.7, minWidth: 0, fontSize: 13.5, fontWeight: 700, color: INK }}>{MS[i]}</div>
+                                  {cell(m.has ? inr(m.alloc) : "\u2014", INK, true)}{cell(m.has ? inr(m.used) : "\u2014", INK_DIM)}{cell(m.has ? inr(Math.abs(m.bal)) : "\u2014", m.bal < 0 ? CORAL : TEAL, true)}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
                   </Card>
                 </>
               );
