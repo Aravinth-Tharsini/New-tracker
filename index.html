@@ -10566,7 +10566,7 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                 const sumPct = tgtSum > 0 ? Math.min(100, Math.round((savedSum / tgtSum) * 100)) : 0;
                 const readyCount = withTarget.filter((g) => (financeAllocations[g.id] || 0) >= (Number(g.targetAmount) || 0)).length;
                 const dueTotal = pendingReps.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
-                const histCount = financeHistoryGoals.length + financeHistoryRepayments.length + financeHistoryExpenses.length;
+                const histCount = financeHistoryGoals.length;
                 const stat = (label, value, color) => (
                   <div style={{ flex: "1 1 0", minWidth: 0, textAlign: "center" }}>
                     <div style={{ fontFamily: mono, fontSize: 18, fontWeight: 800, color: color || INK, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{value}</div>
@@ -10583,51 +10583,82 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                           </button>
                         ))}
                       </div>
-                      {histCount > 0 && (
+                      {histCount > 0 && financeGoalView === "goals" && (
                         <button onClick={() => setHistoryExpanded((v) => !v)} title={historyExpanded ? "Hide history" : "View history"} aria-label={historyExpanded ? "Hide history" : "View history"} style={{ width: 40, height: 40, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: historyExpanded ? PANEL_2 : "transparent", border: `1px solid ${historyExpanded ? TEAL : LINE}`, color: historyExpanded ? TEAL : INK_DIM, borderRadius: 14, cursor: "pointer" }}><History size={18} /></button>
                       )}
                     </div>
                     {financeGoalView === "goals" ? (
-                      <Card style={{ padding: "16px 18px", borderRadius: 22, marginBottom: 12 }}>
-                        {withTarget.length > 0 ? (
-                          <>
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 8 }}>
-                              <div style={{ minWidth: 0 }}>
-                                <div style={{ fontSize: 12, color: INK_FAINT, fontWeight: 650 }}>Saved toward goals</div>
-                                <div style={{ marginTop: 3, display: "flex", alignItems: "baseline", gap: 6, flexWrap: "wrap" }}>
-                                  <span style={{ fontFamily: mono, fontSize: 26, fontWeight: 800, color: INK, letterSpacing: "-0.02em" }}>{inr(savedSum)}</span>
-                                  <span style={{ fontSize: 13, color: INK_FAINT }}>of {inr(tgtSum)}</span>
+                      withTarget.length > 0 ? (() => {
+                        const done100 = sumPct >= 100;
+                        const left = tgtSum - savedSum;
+                        const R = 38, C = 2 * Math.PI * R;
+                        const glass = (label, value) => (
+                          <div style={{ flex: "1 1 0", minWidth: 0, background: "rgba(255,255,255,0.14)", border: "1px solid rgba(255,255,255,0.18)", borderRadius: 16, padding: "10px 6px", textAlign: "center" }}>
+                            <div style={{ fontFamily: mono, fontSize: 17, fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{value}</div>
+                            <div style={{ fontSize: 11, opacity: 0.8, marginTop: 2, fontWeight: 600 }}>{label}</div>
+                          </div>
+                        );
+                        return (
+                          <div style={{ position: "relative", overflow: "hidden", borderRadius: 28, padding: "18px 18px 16px", marginBottom: 14, color: "#FFFFFF", background: done100 ? "linear-gradient(135deg, #22C55E 0%, #0F9D74 52%, #0B4F55 100%)" : "linear-gradient(135deg, #2F6BEA 0%, #1E4FCB 52%, #12307F 100%)", boxShadow: done100 ? "0 12px 26px rgba(15,157,116,0.28)" : "0 12px 26px rgba(30,79,203,0.26)" }}>
+                            <div style={{ position: "absolute", right: -46, top: -56, width: 190, height: 190, borderRadius: "50%", background: "rgba(255,255,255,0.09)", pointerEvents: "none" }} />
+                            <div style={{ position: "absolute", left: -30, bottom: -70, width: 150, height: 150, borderRadius: "50%", background: "rgba(255,255,255,0.06)", pointerEvents: "none" }} />
+                            <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 16 }}>
+                              <div style={{ position: "relative", width: 96, height: 96, flexShrink: 0 }}>
+                                <svg width="96" height="96" viewBox="0 0 96 96" style={{ transform: "rotate(-90deg)" }}>
+                                  <circle cx="48" cy="48" r={R} fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="9" />
+                                  <circle cx="48" cy="48" r={R} fill="none" stroke="#FFFFFF" strokeWidth="9" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - sumPct / 100)} style={{ transition: "stroke-dashoffset .8s ease" }} />
+                                </svg>
+                                <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", lineHeight: 1 }}>
+                                  <span style={{ fontFamily: mono, fontSize: 22, fontWeight: 800 }}>{sumPct}%</span>
+                                  <span style={{ fontSize: 10, opacity: 0.8, marginTop: 3, letterSpacing: ".06em" }}>SAVED</span>
                                 </div>
                               </div>
-                              <span style={{ fontSize: 12.5, fontWeight: 800, color: sumPct >= 100 ? TEAL : BRASS, background: sumPct >= 100 ? "rgba(52,199,89,0.14)" : hexA(BRASS, 0.12), borderRadius: 99, padding: "4px 11px" }}>{sumPct}%</span>
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ fontSize: 12.5, opacity: 0.85, fontWeight: 650 }}>Saved toward goals</div>
+                                <div style={{ fontFamily: mono, fontSize: 29, fontWeight: 800, letterSpacing: "-0.02em", marginTop: 2, lineHeight: 1.1 }}>{inr(savedSum)}</div>
+                                <div style={{ fontSize: 12.5, opacity: 0.8, marginTop: 3 }}>of {inr(tgtSum)} target</div>
+                                <div style={{ display: "inline-flex", alignItems: "center", gap: 5, marginTop: 8, fontSize: 12, fontWeight: 800, borderRadius: 99, padding: "4px 11px", background: left > 0 ? "rgba(255,255,255,0.20)" : "rgba(255,255,255,0.95)", color: left > 0 ? "#FFFFFF" : "#0F7A5C" }}>{left > 0 ? `${inr(left)} still to save` : "Fully funded"}</div>
+                              </div>
                             </div>
-                            <div style={{ marginTop: 12 }}><ProgressBar pct={sumPct} color={sumPct >= 100 ? TEAL : BRASS} /></div>
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 8, fontSize: 13 }}>
-                              <span style={{ color: INK_DIM, fontWeight: 600 }}>Difference (still to save)</span>
-                              <span style={{ fontFamily: mono, fontWeight: 800, color: tgtSum - savedSum > 0 ? CORAL : TEAL }}>{tgtSum - savedSum > 0 ? inr(tgtSum - savedSum) : "Fully funded"}</span>
+                            <div style={{ position: "relative", display: "flex", gap: 8, marginTop: 16 }}>
+                              {glass("Active goals", activeGoals.length)}
+                              {glass("Ready to close", readyCount)}
+                              {glass("Savings pool", money0(financeBalanceAvailable))}
                             </div>
-                            <div style={{ display: "flex", marginTop: 14, paddingTop: 12, borderTop: `1px solid ${LINE}` }}>
-                              {stat("Active goals", activeGoals.length)}
-                              {stat("Ready to close", readyCount, readyCount ? TEAL : INK)}
-                              {stat("Savings pool", money0(financeBalanceAvailable))}
-                            </div>
-                          </>
-                        ) : (
+                          </div>
+                        );
+                      })() : (
+                        <Card style={{ padding: "16px 18px", borderRadius: 24, marginBottom: 14 }}>
                           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                            <span style={{ width: 40, height: 40, borderRadius: 13, background: hexA(BRASS, 0.10), display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Target size={20} color={BRASS} /></span>
+                            <span style={{ width: 42, height: 42, borderRadius: 14, background: hexA(BRASS, 0.10), display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Target size={21} color={BRASS} /></span>
                             <div style={{ fontSize: 13.5, color: INK_DIM, lineHeight: 1.45 }}>Add a goal with a target amount and your savings progress will show up here.</div>
                           </div>
-                        )}
-                      </Card>
-                    ) : (
-                      <Card style={{ padding: "16px 18px", borderRadius: 22, marginBottom: 12 }}>
-                        <div style={{ display: "flex" }}>
-                          {stat("Pending", pendingReps.length)}
-                          {stat("Overdue", overdueReps.length, overdueReps.length ? CORAL : INK)}
-                          {stat("Total due", inr(dueTotal))}
+                        </Card>
+                      )
+                    ) : (() => {
+                      const glass = (label, value) => (
+                        <div style={{ flex: "1 1 0", minWidth: 0, background: "rgba(255,255,255,0.14)", border: "1px solid rgba(255,255,255,0.18)", borderRadius: 16, padding: "10px 6px", textAlign: "center" }}>
+                          <div style={{ fontFamily: mono, fontSize: 16, fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{value}</div>
+                          <div style={{ fontSize: 11, opacity: 0.8, marginTop: 2, fontWeight: 600 }}>{label}</div>
                         </div>
-                      </Card>
-                    )}
+                      );
+                      const nextDue = pendingReps.find((r) => r.dueDate);
+                      return (
+                        <div style={{ position: "relative", overflow: "hidden", borderRadius: 28, padding: "18px 18px 16px", marginBottom: 14, color: "#FFFFFF", background: overdueReps.length ? "linear-gradient(135deg, #F97316 0%, #DC2626 60%, #7F1D1D 100%)" : "linear-gradient(135deg, #8B5CF6 0%, #6D28D9 55%, #3B1A7A 100%)", boxShadow: overdueReps.length ? "0 12px 26px rgba(220,38,38,0.26)" : "0 12px 26px rgba(109,40,217,0.26)" }}>
+                          <div style={{ position: "absolute", right: -46, top: -56, width: 190, height: 190, borderRadius: "50%", background: "rgba(255,255,255,0.09)", pointerEvents: "none" }} />
+                          <div style={{ position: "relative" }}>
+                            <div style={{ fontSize: 12.5, opacity: 0.85, fontWeight: 650 }}>Total due</div>
+                            <div style={{ fontFamily: mono, fontSize: 32, fontWeight: 800, letterSpacing: "-0.02em", marginTop: 2, lineHeight: 1.1 }}>{inr(dueTotal)}</div>
+                            <div style={{ fontSize: 12.5, opacity: 0.85, marginTop: 4 }}>{pendingReps.length === 0 ? "No reminders pending" : overdueReps.length ? `${overdueReps.length} overdue \u00b7 pay these first` : "Everything is on schedule"}</div>
+                          </div>
+                          <div style={{ position: "relative", display: "flex", gap: 8, marginTop: 16 }}>
+                            {glass("Pending", pendingReps.length)}
+                            {glass("Overdue", overdueReps.length)}
+                            {glass("Next due", nextDue ? formatDMY(nextDue.dueDate) : "-")}
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </>
                 );
               })()}
@@ -10873,37 +10904,50 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                     const target = Number(g.targetAmount) || 0;
                     const ready = target > 0 && (pct || 0) >= 100;
                     const left = Math.max(0, target - (allocated || 0));
+                    const accent = ready ? "#22C55E" : BRASS_HEX;
+                    const col = (label, value, color) => (
+                      <div style={{ flex: "1 1 0", minWidth: 0 }}>
+                        <div style={{ fontSize: 11, color: INK_FAINT, fontWeight: 650 }}>{label}</div>
+                        <div style={{ fontFamily: mono, fontSize: 15.5, fontWeight: 800, color: color || INK, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{value}</div>
+                      </div>
+                    );
                     return (
                       <div key={g.id} ref={(el) => { goalCardRefs.current[g.id] = el; }}>
-                        <Card style={{ padding: "14px 16px", borderRadius: 22 }}>
-                          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                            <span style={{ width: 40, height: 40, borderRadius: 13, background: ready ? "rgba(52,199,89,0.14)" : hexA(BRASS, 0.10), display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{ready ? <CheckCircle2 size={20} color={TEAL} /> : <Target size={20} color={BRASS} />}</span>
-                            <div style={{ flex: 1, minWidth: 0 }}>
-                              <div style={{ fontSize: 15.5, fontWeight: 700, color: INK, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{g.title}</div>
-                              <div style={{ fontSize: 12.5, color: INK_FAINT, marginTop: 2 }}>Goal #{g.sequence || 0}{target > 0 ? ` · Target ${inr(target)}` : ""}</div>
-                            </div>
-                            {target > 0 && <span style={{ fontSize: 12, fontWeight: 800, color: ready ? TEAL : BRASS, background: ready ? "rgba(52,199,89,0.14)" : hexA(BRASS, 0.12), borderRadius: 99, padding: "3px 10px" }}>{ready ? "Ready" : `${pct}%`}</span>}
-                          </div>
-                          {target > 0 ? (
-                            <div style={{ marginTop: 12 }}>
-                              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 7 }}>
-                                <span style={{ fontFamily: mono, fontSize: 20, fontWeight: 800, color: INK }}>{inr(allocated)}</span>
-                                <span style={{ fontSize: 12.5, color: ready ? TEAL : INK_DIM, fontWeight: 650 }}>{ready ? "Target reached" : `${inr(left)} to go`}</span>
+                        <Card style={{ padding: 0, borderRadius: 24, overflow: "hidden" }}>
+                          <div style={{ height: 5, background: ready ? "linear-gradient(90deg, #22C55E, #0F9D74)" : `linear-gradient(90deg, ${BRASS_HEX}, #5B9BFF)` }} />
+                          <div style={{ padding: "14px 16px 15px" }}>
+                            <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
+                              <span style={{ width: 42, height: 42, borderRadius: 14, background: hexA(accent, 0.14), display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{ready ? <CheckCircle2 size={21} color={accent} strokeWidth={2.3} /> : <Target size={21} color={accent} strokeWidth={2.3} />}</span>
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ fontSize: 15.5, fontWeight: 750, color: INK, lineHeight: 1.25, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{g.title}</div>
+                                <div style={{ fontSize: 12.5, color: INK_FAINT, marginTop: 3 }}>Goal #{g.sequence || 0}</div>
                               </div>
-                              <ProgressBar pct={pct} color={ready ? TEAL : BRASS} />
+                              {target > 0 && <span style={{ flexShrink: 0, fontSize: 12, fontWeight: 800, color: accent, background: hexA(accent, 0.13), borderRadius: 99, padding: "4px 11px" }}>{ready ? "Ready" : `${pct}%`}</span>}
                             </div>
-                          ) : (
-                            <div style={{ marginTop: 10, fontSize: 12.5, color: INK_FAINT }}>No target amount set.</div>
-                          )}
-                          <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12 }}>
                             {target > 0 ? (
-                              <button onClick={() => ready && toggleGoalDone(g.id)} disabled={!ready} style={{ background: ready ? TEAL : "transparent", border: ready ? "none" : `1px solid ${LINE}`, borderRadius: 980, padding: "8px 16px", color: ready ? "#FFFFFF" : INK_FAINT, cursor: ready ? "pointer" : "default", fontSize: 13.5, fontWeight: 750, fontFamily: "inherit" }}>Close goal</button>
+                              <>
+                                <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
+                                  {col("Saved", inr(allocated), ready ? TEAL : INK)}
+                                  {col("Target", inr(target))}
+                                  {col(ready ? "Status" : "To go", ready ? "Reached" : inr(left), ready ? TEAL : CORAL)}
+                                </div>
+                                <div style={{ height: 10, background: PANEL_2, borderRadius: 99, overflow: "hidden", marginTop: 12 }}>
+                                  <div style={{ height: "100%", width: `${Math.min(100, Math.max(0, pct))}%`, borderRadius: 99, background: ready ? "linear-gradient(90deg, #22C55E, #0F9D74)" : `linear-gradient(90deg, ${BRASS_HEX}, #5B9BFF)`, transition: "width .6s ease" }} />
+                                </div>
+                              </>
                             ) : (
-                              <button onClick={() => toggleGoalDone(g.id)} style={{ background: TEAL, border: "none", borderRadius: 980, padding: "8px 16px", color: "#FFFFFF", cursor: "pointer", fontSize: 13.5, fontWeight: 750, fontFamily: "inherit" }}>Mark done</button>
+                              <div style={{ marginTop: 12, fontSize: 12.5, color: INK_FAINT }}>No target amount set.</div>
                             )}
-                            <span style={{ flex: 1 }} />
-                            <IconAction onClick={() => openEditGoal(g)} title="Edit goal"><Pencil size={15} /></IconAction>
-                            <IconAction onClick={() => deleteGoal(g.id)} title="Delete goal"><Trash2 size={15} /></IconAction>
+                            <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 14 }}>
+                              {target > 0 ? (
+                                <button onClick={() => ready && toggleGoalDone(g.id)} disabled={!ready} style={{ display: "flex", alignItems: "center", gap: 6, background: ready ? "linear-gradient(135deg, #22C55E, #0F9D74)" : "transparent", border: ready ? "none" : `1px solid ${LINE}`, borderRadius: 980, padding: "9px 18px", color: ready ? "#FFFFFF" : INK_FAINT, cursor: ready ? "pointer" : "default", fontSize: 14, fontWeight: 750, fontFamily: "inherit", boxShadow: ready ? "0 6px 14px rgba(15,157,116,0.28)" : "none" }}><Check size={15} strokeWidth={3} /> Close goal</button>
+                              ) : (
+                                <button onClick={() => toggleGoalDone(g.id)} style={{ background: TEAL, border: "none", borderRadius: 980, padding: "9px 18px", color: "#FFFFFF", cursor: "pointer", fontSize: 14, fontWeight: 750, fontFamily: "inherit" }}>Mark done</button>
+                              )}
+                              <span style={{ flex: 1 }} />
+                              <IconAction onClick={() => openEditGoal(g)} title="Edit goal"><Pencil size={15} /></IconAction>
+                              <IconAction onClick={() => deleteGoal(g.id)} title="Delete goal"><Trash2 size={15} /></IconAction>
+                            </div>
                           </div>
                         </Card>
                       </div>
@@ -11096,7 +11140,7 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
             const historyCount = catTab === "finance"
               ? financeHistoryExpenses.length
               : catTab === "financegoals"
-                ? financeHistoryGoals.length + financeHistoryRepayments.length + financeHistoryExpenses.length
+                ? financeHistoryGoals.length
                 : catTab === "trip"
                   ? travelHistoryPlans.length
                   : catTab === "shopping"
@@ -11114,7 +11158,7 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                     {catTab === "financegoals" && <>
                       {financeHistoryGoals.length > 0 && (
                       <>
-                        <div style={{ fontSize: 12, fontWeight: 800, color: INK_FAINT, letterSpacing: 1, margin: "10px 0 6px" }}>GOALS</div>
+                        <div style={{ fontSize: 12, fontWeight: 800, color: INK_FAINT, letterSpacing: 1, margin: "4px 0 8px" }}>COMPLETED GOALS</div>
                         {financeHistoryGoals.slice(0, historyVisibleCount).map((g) => (
                           <div key={g.id} style={{ padding: "10px 12px", border: `1px solid ${LINE}`, borderRadius: 10, background: PANEL, marginBottom: 8 }}>
                             <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
@@ -11129,15 +11173,7 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                       </>
                     )}
 
-                    {financeHistoryRepayments.length > 0 && (
-                      <div style={{ fontSize: 12, fontWeight: 800, color: INK_FAINT, letterSpacing: 1, margin: "10px 0 6px" }}>REPAYMENTS</div>
-                    )}
-                    {financeHistoryRepayments.slice(0, historyVisibleCount).map(renderRepaymentHistoryRow)}
-                    {financeHistoryExpenses.filter((e) => !e.linkedRepaymentId).length > 0 && (
-                      <div style={{ fontSize: 12, fontWeight: 800, color: INK_FAINT, letterSpacing: 1, margin: "14px 0 6px" }}>EXPENSES</div>
-                    )}
-                    {financeHistoryExpenses.filter((e) => !e.linkedRepaymentId).slice(0, historyVisibleCount).map(renderExpenseHistoryRow)}
-                    <LoadMoreHistory total={financeHistoryGoals.length + financeHistoryRepayments.length + financeHistoryExpenses.length} />
+                    <LoadMoreHistory total={financeHistoryGoals.length} />
                     </>}
 
                     {catTab === "finance" && <>
