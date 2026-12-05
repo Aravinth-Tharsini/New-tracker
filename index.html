@@ -3816,7 +3816,7 @@ function GoalSeg({ options, value, onChange }) {
 // ---- Monthly Allocation (Planner → Money): split the month's budget into expense and saving buckets ----
 const ALLOC_PRESETS = {
   expense: ["Rent", "Food", "Transport", "Bills", "Shopping", "Health", "Entertainment", "Other"],
-  saving: ["Emergency fund", "Investments"],
+  saving: ["Emergency fund", "Investments", "Goals"],
 };
 function allocShiftMonth(mk, d) { const [y, m] = mk.split("-").map(Number); const dt = new Date(y, m - 1 + d, 1); return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`; }
 function allocMonthName(mk) { const [y, m] = mk.split("-"); return new Date(Number(y), Number(m) - 1, 1).toLocaleDateString("en-GB", { month: "long" }); }
@@ -3986,23 +3986,8 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
           <div style={{ marginTop: 10, paddingTop: 10, borderTop: `1px solid ${LINE}` }}>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               {ALLOC_PRESETS[kind].filter((n) => !taken.has(n.toLowerCase())).map((n) => <ChipButton key={n} label={n} icon={Plus} onClick={() => addRow(n, "")} />)}
-              <ChipButton label="Goals" icon={Target} active={savMode === "goals"} onClick={() => setSavMode(savMode === "goals" ? null : "goals")} />
               <ChipButton label="Add" icon={Plus} active={savMode === "add"} onClick={() => setSavMode(savMode === "add" ? null : "add")} />
             </div>
-            {savMode === "goals" && (
-              <div style={{ marginTop: 12 }}>
-                {financeGoals.length === 0 ? (
-                  <div style={{ fontSize: 12.5, color: INK_FAINT }}>No financial goals yet. Add one in Finance → Goals to allocate money to it.</div>
-                ) : (
-                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                    {financeGoals.filter((g) => !rows.some((r) => r.goalId === g.id)).map((g) => (
-                      <ChipButton key={g.id} label={g.title} icon={Plus} onClick={() => setRows("saving", [...rowsOf("saving"), { id: "al" + Date.now() + Math.floor(Math.random() * 1000), name: g.title, goalId: g.id, amount: "" }])} />
-                    ))}
-                    {financeGoals.every((g) => rows.some((r) => r.goalId === g.id)) && <div style={{ fontSize: 12.5, color: INK_FAINT }}>All financial goals are allocated.</div>}
-                  </div>
-                )}
-              </div>
-            )}
             {savMode === "add" && (
               <div style={{ display: "flex", gap: 6, marginTop: 12 }}>
                 <TextField placeholder="Name" value={newName} onChange={(e) => setNewName(e.target.value)} style={{ flex: 1.4 }} />
