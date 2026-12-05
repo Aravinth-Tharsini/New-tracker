@@ -3937,7 +3937,7 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
             })}
             {rows.length === 0 && (
               <div style={{ borderTop: `1px solid ${LINE}`, padding: "18px 0 6px", textAlign: "center", color: INK_FAINT, fontSize: 13.5 }}>
-                Nothing allocated yet. {kind === "expense" ? "Pick a category below." : "Tap a goal below."}
+                Nothing allocated yet. {kind === "expense" ? "Pick a category below." : "Tap a category below."}
                 {canCopy && <div style={{ marginTop: 10 }}><button type="button" onClick={copyPrev} style={{ border: `1px solid ${LINE}`, background: "transparent", color: BRASS, borderRadius: 980, padding: "8px 14px", fontSize: 13, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>Copy from {allocMonthName(allocShiftMonth(mk, -1))}</button></div>}
               </div>
             )}
@@ -3983,8 +3983,11 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
             </div>
           ) : (
           <div style={{ marginTop: 10, paddingTop: 10, borderTop: `1px solid ${LINE}` }}>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {ALLOC_PRESETS[kind].filter((n) => !taken.has(n.toLowerCase())).map((n) => <ChipButton key={n} label={n} icon={Plus} onClick={() => addRow(n, "")} />)}
+            </div>
             {kind === "saving" && (
-              <div>
+              <div style={{ marginTop: 12 }}>
                 <div style={{ fontSize: 12, color: INK_FAINT, fontWeight: 650, marginBottom: 6 }}>Goals</div>
                 {financeGoals.length === 0 ? (
                   <div style={{ fontSize: 12.5, color: INK_FAINT }}>No financial goals yet. Add one in Finance → Goals to allocate money to it.</div>
