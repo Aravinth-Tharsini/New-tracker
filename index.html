@@ -4844,6 +4844,9 @@ function OfficeLeave({ data, onChange, onDepth, backRef }) {
               <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 14.5, fontWeight: 600, color: INK }}>{ofDayLabel(r.date)}</div><div style={{ fontSize: 12.5, color: INK_FAINT }}>{t ? t.name : "No deduction"}{r.note ? ` \u00b7 ${r.note}` : ""}</div></div>
               <div style={{ fontSize: 13.5, fontWeight: 700, color: INK }}>{r.status === "half" ? "0.5" : "1"} day</div>
             </OfRowCard>); })}
+          <div data-testid="ins-leave-balance" style={{ borderTop: `1px solid ${LINE}`, padding: "8px 0", display: "flex", flexDirection: "column", gap: 3 }}>
+            {ofBalances(data, `${insMonth}-01`, todayKey).filter((b) => b.taken + b.planned > 0).map((b) => <div key={b.type.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: INK_DIM }}><span>{b.type.name} balance</span><span style={{ fontWeight: 700, color: b.remaining < 0 ? CORAL : INK }}>{b.remaining < 0 ? `${ofNum(-b.remaining)} excess` : `${ofNum(b.remaining)} left`}</span></div>)}
+          </div>
         </Card>
       ) : null}
       <div style={{ fontSize: 13.5, color: INK_DIM, margin: "10px 4px 8px" }}>Attended <b style={{ color: INK }}>{ofNum(st.attended)}</b> of {workingInMonth} working days</div>
