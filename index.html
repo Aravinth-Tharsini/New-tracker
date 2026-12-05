@@ -3816,11 +3816,11 @@ function GoalSeg({ options, value, onChange }) {
 // ---- Monthly Allocation (Planner → Money): split the month's budget into expense and saving buckets ----
 const ALLOC_PRESETS = {
   expense: ["Rent", "Food", "Transport", "Bills", "Shopping", "Health", "Entertainment", "Other"],
-  saving: ["Emergency fund", "Investments", "Goals"],
+  saving: ["Emergency fund", "Investments"],
 };
 function allocShiftMonth(mk, d) { const [y, m] = mk.split("-").map(Number); const dt = new Date(y, m - 1 + d, 1); return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`; }
 function allocMonthName(mk) { const [y, m] = mk.split("-"); return new Date(Number(y), Number(m) - 1, 1).toLocaleDateString("en-GB", { month: "long" }); }
-function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, availableFor }) {
+function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, availableFor, financeGoals = [] }) {
   const [mk, setMk] = useState(initialMonth);
   const [tab, setTab] = useState("expense");
   const [newName, setNewName] = useState("");
@@ -3926,7 +3926,7 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
                     {RIcon ? <div style={{ width: 34, height: 34, borderRadius: 11, background: hexA(rColor, LT_DARK ? 0.22 : 0.13), display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><RIcon size={16} color={rColor} strokeWidth={2.2} /></div> : null}
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 14.5, fontWeight: 700, color: INK, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.name}</div>
-                      <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 1 }}>{r.group ? `${r.group} \u00b7 ` : ""}{budget > 0 ? `${pctOf(a)}% of available` : "\u2014"}{sp !== undefined ? ` \u00b7 spent ${inr(sp)}` : ""}</div>
+                      <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 1 }}>{r.group ? `${r.group} \u00b7 ` : ""}{r.goalId ? "Financial goal \u00b7 " : ""}{budget > 0 ? `${pctOf(a)}% of available` : "\u2014"}{sp !== undefined ? ` \u00b7 spent ${inr(sp)}` : ""}</div>
                     </div>
                     <TextField type="number" inputMode="decimal" placeholder="0" aria-label={`${r.name} amount`} value={r.amount} onChange={(e) => updRow(r.id, { amount: e.target.value })} style={{ width: 100, fontFamily: mono, textAlign: "right", fontWeight: 700, padding: "8px 10px" }} />
                     <IconAction onClick={() => delRow(r.id)} title="Remove"><Trash2 size={15} /></IconAction>
@@ -3987,6 +3987,21 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               {ALLOC_PRESETS[kind].filter((n) => !taken.has(n.toLowerCase())).map((n) => <ChipButton key={n} label={n} icon={Plus} onClick={() => addRow(n, "")} />)}
             </div>
+            {kind === "saving" && (
+              <div style={{ marginTop: 12 }}>
+                <div style={{ fontSize: 12, color: INK_FAINT, fontWeight: 650, marginBottom: 6 }}>Goals (from Finance \u2192 Goals)</div>
+                {financeGoals.length === 0 ? (
+                  <div style={{ fontSize: 12.5, color: INK_FAINT }}>No financial goals yet. Add one in Finance \u2192 Goals to allocate money to it.</div>
+                ) : (
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    {financeGoals.filter((g) => !rows.some((r) => r.goalId === g.id)).map((g) => (
+                      <ChipButton key={g.id} label={g.title} icon={Plus} onClick={() => setRows("saving", [...rowsOf("saving"), { id: "al" + Date.now() + Math.floor(Math.random() * 1000), name: g.title, goalId: g.id, amount: "" }])} />
+                    ))}
+                    {financeGoals.every((g) => rows.some((r) => r.goalId === g.id)) && <div style={{ fontSize: 12.5, color: INK_FAINT }}>All financial goals are allocated.</div>}
+                  </div>
+                )}
+              </div>
+            )}
             <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
               <TextField placeholder="Custom name" value={newName} onChange={(e) => setNewName(e.target.value)} style={{ flex: 1.4 }} />
               <TextField type="number" inputMode="decimal" placeholder="Amount" value={newAmt} onChange={(e) => setNewAmt(e.target.value)} style={{ flex: 1, fontFamily: mono }} />
@@ -10765,7 +10780,7 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
           ) : (
             <>
               {catTab === "allocation" && (
-                <MonthlyAllocation initialMonth={curMonth} monthly={financeMonthly} setMonthly={setFinanceMonthly} availableFor={(mk) => budgetUpToMonth(mk, "onlineBalance") + budgetUpToMonth(mk, "cashBalance") - expensesUpToMonthByMethod(mk, "online") - expensesUpToMonthByMethod(mk, "cash") - cashAdjUpToMonth(mk, "online") - cashAdjUpToMonth(mk, "cash")} spentByGroup={(mk) => { const out = {}; Object.entries(dailyLogs).filter(([d]) => d.slice(0, 7) === mk).forEach(([, log]) => (log.expenses || []).forEach((e) => { const k = String(e.group || "General").toLowerCase(); out[k] = (out[k] || 0) + (Number(e.amount) || 0); const k2 = k + "|" + String(e.subcategory || "").toLowerCase(); out[k2] = (out[k2] || 0) + (Number(e.amount) || 0); })); return out; }} />
+                <MonthlyAllocation initialMonth={curMonth} monthly={financeMonthly} setMonthly={setFinanceMonthly} financeGoals={goals.filter((g) => g.category === "finance" && !g.done).sort((a, b) => (a.sequence || 0) - (b.sequence || 0))} availableFor={(mk) => budgetUpToMonth(mk, "onlineBalance") + budgetUpToMonth(mk, "cashBalance") - expensesUpToMonthByMethod(mk, "online") - expensesUpToMonthByMethod(mk, "cash") - cashAdjUpToMonth(mk, "online") - cashAdjUpToMonth(mk, "cash")} spentByGroup={(mk) => { const out = {}; Object.entries(dailyLogs).filter(([d]) => d.slice(0, 7) === mk).forEach(([, log]) => (log.expenses || []).forEach((e) => { const k = String(e.group || "General").toLowerCase(); out[k] = (out[k] || 0) + (Number(e.amount) || 0); const k2 = k + "|" + String(e.subcategory || "").toLowerCase(); out[k2] = (out[k2] || 0) + (Number(e.amount) || 0); })); return out; }} />
               )}
               {catTab === "financegoals" && (
                 <>
