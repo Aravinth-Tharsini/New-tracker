@@ -1340,7 +1340,7 @@ function HomeSlides({ stats, focus }) {
   const slideStyle = { flex: "0 0 100%", scrollSnapAlign: "start", boxSizing: "border-box", display: "flex" };
   const shell = { width: "100%", boxSizing: "border-box", background: PANEL, border: `1px solid ${LINE}`, borderRadius: 20, padding: "12px 14px", boxShadow: CARD_SHADOW };
   return (
-    <div style={{ marginBottom: 16 }}>
+    <div style={{ marginBottom: 12 }}>
       <div ref={ref} className="homeSlides" onScroll={(e) => { const el = e.currentTarget; const i = Math.round(el.scrollLeft / Math.max(1, el.clientWidth)); if (i !== idx) setIdx(i); }} style={{ display: "flex", alignItems: "stretch", overflowX: "auto", scrollSnapType: "x mandatory", WebkitOverflowScrolling: "touch" }}>
         {pages.map((p) => {
           if (p === "focus") return (
@@ -1365,15 +1365,16 @@ function HomeSlides({ stats, focus }) {
           );
           if (p === "stats") return (
             <div key={p} style={slideStyle}>
-              <div style={{ width: "100%", display: "grid", gridTemplateColumns: `repeat(${cards.length}, minmax(0, 1fr))`, gap: 8 }}>
-                {cards.map((sl) => {
+              <div style={{ width: "100%", display: "grid", gridTemplateColumns: `repeat(${cards.length}, minmax(0, 1fr))`, background: PANEL, border: `1px solid ${LINE}`, borderRadius: 22, boxShadow: CARD_SHADOW, overflow: "hidden" }}>
+                {cards.map((sl, i) => {
                   const SIcon = sl.icon; const val = String(sl.value == null ? "" : sl.value);
+                  const quiet = (sl.key === "pending" || sl.key === "due") && Number(sl.value) === 0;
+                  const fg = quiet ? INK_FAINT : sl.fg;
                   return (
-                    <button key={sl.key} onClick={sl.onClick || undefined} style={{ minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center", gap: 3, background: PANEL, border: `1px solid ${LINE}`, borderRadius: 22, padding: "14px 4px 12px", cursor: sl.onClick ? "pointer" : "default", fontFamily: "inherit", boxShadow: CARD_SHADOW, color: INK }}>
-                      <div style={{ width: 38, height: 38, borderRadius: 13, background: hexA(sl.fg, 0.14), display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }}><SIcon size={19} color={sl.fg} strokeWidth={2.2} /></div>
-                      <div style={{ fontSize: 11.5, fontWeight: 650, color: INK_DIM, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sl.label}</div>
-                      <div style={{ fontSize: val.length > 7 ? 13 : val.length > 5 ? 16 : 20, fontFamily: mono, fontWeight: 800, color: sl.fg, lineHeight: 1.15, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{val}</div>
-                      <div style={{ fontSize: 10, color: INK_FAINT, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sl.sub}</div>
+                    <button key={sl.key} onClick={sl.onClick || undefined} style={{ minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center", gap: 5, background: "transparent", border: "none", borderLeft: i > 0 ? `1px solid ${LINE}` : "none", borderRadius: 0, padding: "14px 4px 13px", cursor: sl.onClick ? "pointer" : "default", fontFamily: "inherit", color: INK }}>
+                      <div style={{ width: 32, height: 32, borderRadius: 11, background: quiet ? PANEL_2 : hexA(sl.fg, 0.14), display: "flex", alignItems: "center", justifyContent: "center" }}><SIcon size={16} color={fg} strokeWidth={2.2} /></div>
+                      <div style={{ fontSize: val.length > 7 ? 14 : val.length > 5 ? 17 : 21, fontFamily: mono, fontWeight: 800, color: fg, lineHeight: 1.1, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{val}</div>
+                      <div style={{ fontSize: 11, fontWeight: 650, color: INK_DIM, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sl.label}</div>
                     </button>
                   );
                 })}
@@ -2303,25 +2304,24 @@ function ProgressXPCard({ pct, done, total, dailyLogs, dailyItems, today, onOpen
   const xp = xpInfo(calc.total);
   const todayXp = calc.validToday * XP_PER_TASK;
   return (
-    <div style={{ position: "relative", overflow: "hidden", marginBottom: 14, borderRadius: 24, padding: "16px 16px 14px", color: "#FFFFFF", background: "linear-gradient(135deg, #2F6BEA 0%, #1E4FCB 45%, #0B1B4A 100%)", boxShadow: "0 12px 26px rgba(30,79,203,0.26)" }}>
-      <div style={{ position: "absolute", right: -34, top: -42, width: 150, height: 150, borderRadius: "50%", background: "rgba(255,255,255,0.09)", pointerEvents: "none" }} />
-      <div style={{ position: "absolute", right: 36, bottom: -56, width: 110, height: 110, borderRadius: "50%", background: "rgba(255,255,255,0.06)", pointerEvents: "none" }} />
+    <div style={{ position: "relative", overflow: "hidden", marginBottom: 12, borderRadius: 26, padding: "16px 18px 15px", color: "#FFFFFF", background: "linear-gradient(135deg, #2F6BEA 0%, #1E4FCB 52%, #12307F 100%)", boxShadow: "0 10px 24px rgba(30,79,203,0.22)" }}>
+      <div style={{ position: "absolute", right: -40, top: -52, width: 160, height: 160, borderRadius: "50%", background: "rgba(255,255,255,0.08)", pointerEvents: "none" }} />
       <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 14 }}>
-        <div style={{ flexShrink: 0, width: 60, height: 60, borderRadius: 20, background: "rgba(255,255,255,0.16)", border: "1px solid rgba(255,255,255,0.28)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", lineHeight: 1 }}>
-          <span style={{ fontSize: 9.5, fontWeight: 800, letterSpacing: ".12em", opacity: 0.8 }}>LEVEL</span>
-          <span style={{ fontSize: 26, fontWeight: 800, marginTop: 3, fontFamily: mono }}>{xp.level}</span>
+        <div style={{ flexShrink: 0, width: 54, height: 54, borderRadius: 18, background: "rgba(255,255,255,0.16)", border: "1px solid rgba(255,255,255,0.26)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", lineHeight: 1 }}>
+          <span style={{ fontSize: 9, fontWeight: 800, letterSpacing: ".14em", opacity: 0.8 }}>LEVEL</span>
+          <span style={{ fontSize: 24, fontWeight: 800, marginTop: 3, fontFamily: mono }}>{xp.level}</span>
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 19, fontWeight: 800, letterSpacing: "-0.02em", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{xp.title}</div>
-          <div style={{ fontSize: 12.5, opacity: 0.82, marginTop: 3 }}>{xp.toNext} XP to level {xp.level + 1}</div>
+          <div style={{ fontSize: 19, fontWeight: 800, letterSpacing: "-0.02em", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontFamily: disp }}>{xp.title}</div>
+          <div style={{ fontSize: 12.5, opacity: 0.8, marginTop: 3 }}>{xp.toNext} XP to level {xp.level + 1}</div>
         </div>
         <span style={{ flexShrink: 0, fontSize: 12, fontWeight: 800, borderRadius: 980, padding: "5px 11px", background: todayXp > 0 ? "rgba(255,255,255,0.95)" : "rgba(255,255,255,0.16)", color: todayXp > 0 ? "#1E4FCB" : "rgba(255,255,255,0.85)", whiteSpace: "nowrap" }}>+{todayXp} XP</span>
       </div>
-      <div style={{ position: "relative", height: 8, borderRadius: 4, background: "rgba(255,255,255,0.2)", marginTop: 14, overflow: "hidden" }}>
-        <div style={{ width: `${xp.pct}%`, height: "100%", borderRadius: 4, background: "linear-gradient(90deg, #FFFFFF, #BFD4FF)", transition: "width .6s ease" }} />
+      <div style={{ position: "relative", height: 6, borderRadius: 3, background: "rgba(255,255,255,0.2)", marginTop: 15, overflow: "hidden" }}>
+        <div style={{ width: `${xp.pct}%`, height: "100%", borderRadius: 3, background: "linear-gradient(90deg, #FFFFFF, #BFD4FF)", transition: "width .6s ease" }} />
       </div>
       <div style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 8 }}>
-        <span style={{ fontSize: 11.5, fontFamily: mono, fontWeight: 700, opacity: 0.9 }}>{xp.xp} / {xp.next} XP</span>
+        <span style={{ fontSize: 11.5, fontFamily: mono, fontWeight: 700, opacity: 0.88 }}>{xp.xp} / {xp.next} XP</span>
         {calc.invalidToday > 0 && <span title={`Completed outside its scheduled window (${TREE_EARLY_MIN} min early to ${TREE_LATE_MIN} min late): no XP`} style={{ fontSize: 10.5, fontWeight: 750, color: "#FFD1CC", background: "rgba(255,90,70,0.28)", borderRadius: 980, padding: "2px 9px", whiteSpace: "nowrap" }}>{calc.invalidToday} off-schedule</span>}
       </div>
     </div>
@@ -3671,9 +3671,8 @@ function AttentionRow({ icon: Icon, accent, title, subtitle, badge, onClick, isL
 }
 function HomeSectionHead({ icon: Icon, label, count, action, onAction }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "2px 4px 10px" }}>
-      <span style={{ width: 26, height: 26, borderRadius: 9, background: hexA(BRASS, 0.12), display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Icon size={14} color={BRASS} strokeWidth={2.3} /></span>
-      <span style={{ fontSize: 15.5, fontWeight: 800, letterSpacing: "-0.01em", color: INK }}>{label}</span>
+    <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "0 4px 8px" }}>
+      <span style={{ fontSize: 15, fontWeight: 800, letterSpacing: "-0.01em", color: INK, fontFamily: disp }}>{label}</span>
       {count > 0 && <span style={{ fontSize: 11, fontWeight: 800, color: BRASS, background: hexA(BRASS, 0.12), borderRadius: 99, padding: "1px 8px" }}>{count}</span>}
       <span style={{ flex: 1 }} />
       {action && <button onClick={onAction} style={{ background: "transparent", border: "none", padding: 0, fontSize: 12.5, fontWeight: 700, color: BRASS, cursor: "pointer", fontFamily: "inherit" }}>{action}</button>}
@@ -4987,9 +4986,9 @@ function OfficeQuick({ data, onCommit, onOpen }) {
   else if (info.auto === "weekoff") sub = "Week off";
   else { sub = `Not checked in \u00b7 planned ${fmtTimeString12(s.inTime)}`; btn = { label: "Check In", go: () => { if (busy.current) return; busy.current = true; setTimeout(() => { busy.current = false; }, 700); const r = ofCheckIn(data, new Date(), false); if (r.data) onCommit(r.data); else onOpen(); } }; }
   return (
-    <div data-testid="office-quick" onClick={onOpen} role="button" style={{ display: "flex", alignItems: "center", gap: 10, background: PANEL, boxShadow: CARD_SHADOW, borderRadius: 16, padding: "9px 10px 9px 12px", marginBottom: 12, cursor: "pointer" }}>
-      <div style={{ width: 34, height: 34, borderRadius: 11, background: "rgba(2,132,199,0.13)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Building2 size={17} color="#0284C7" /></div>
-      <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 14.5, fontWeight: 750, color: INK, fontFamily: disp }}>Office</div><div style={{ fontSize: 12.5, color: INK_DIM, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{sub}</div></div>
+    <div data-testid="office-quick" onClick={onOpen} role="button" style={{ display: "flex", alignItems: "center", gap: 12, background: PANEL, border: `1px solid ${LINE}`, boxShadow: CARD_SHADOW, borderRadius: 22, padding: "12px 14px", marginBottom: 12, cursor: "pointer" }}>
+      <div style={{ width: 40, height: 40, borderRadius: 13, background: "rgba(2,132,199,0.13)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Building2 size={19} color="#0284C7" /></div>
+      <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 15, fontWeight: 750, color: INK, fontFamily: disp }}>Office</div><div style={{ fontSize: 12.5, color: INK_DIM, marginTop: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{sub}</div></div>
       {btn ? <button type="button" data-testid="office-quick-btn" onClick={(e) => { e.stopPropagation(); btn.go(); }} style={{ flexShrink: 0, minHeight: 38, padding: "0 16px", borderRadius: 980, border: "none", background: btn.label === "Check In" ? "#34C759" : BRASS, color: "#fff", fontSize: 14, fontWeight: 800, cursor: "pointer", fontFamily: disp }}>{btn.label}</button> : <ChevronRight size={18} color={INK_FAINT} />}
     </div>
   );
@@ -8881,69 +8880,28 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
           ...(dueRepayments > 0 ? [] : [slDue]),
         ];
         return <div key="dashboard-page" className="page-smooth-enter" style={{ padding: "6px 16px 16px", flex: 1, width: "100%" }}>
-          <div className="notificationStickyBar">
-            <div style={{ position: "relative", overflow: "hidden", borderRadius: 24, marginBottom: 14, padding: "16px 18px 15px", background: welcomeRibbonGradient(now, darkMode), transition: "background 2.5s ease", border: "none", boxShadow: darkMode ? "0 8px 18px rgba(0,0,0,0.30)" : "0 6px 14px rgba(15,23,42,0.08)" }}>
-              {/* Atmosphere layer: realistic soft-lit sky that cross-fades between sun / cloud /
-                  moon / star elements as ribbonAtmosphereFor(now) changes through the day, instead
-                  of the old flat sun-and-hills illustration. */}
-              <div style={{ position: "absolute", inset: 0, pointerEvents: "none", overflow: "hidden" }}>
-                {/* subtle glass sheen across the top for a premium, layered feel */}
-                <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0) 40%)" }} />
-
-                {/* daytime: soft drifting cloud haze */}
-                <div style={{ position: "absolute", inset: 0, opacity: atmosphere.cloudOpacity, transition: "opacity 2.5s ease" }}>
-                  <div style={{ position: "absolute", top: "8%", right: "-10%", width: "70%", height: "60%", borderRadius: "50%", background: darkMode ? "rgba(255,255,255,0.05)" : "rgba(255,255,255,0.5)", filter: "blur(16px)", animation: "ribbonCloudDrift 26s ease-in-out infinite alternate" }} />
-                  <div style={{ position: "absolute", bottom: "-6%", right: "18%", width: "46%", height: "40%", borderRadius: "50%", background: darkMode ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.4)", filter: "blur(14px)", animation: "ribbonCloudDrift 32s ease-in-out infinite alternate-reverse" }} />
-                </div>
-
-                {/* sun: warm glowing orb with a bright inner core so it reads clearly against the sky, tint shifts golden midday -> deep orange sunrise/sunset */}
-                <div style={{ position: "absolute", right: -4, top: 12, width: 46, height: 46, borderRadius: "50%", opacity: atmosphere.sunOpacity, transition: "opacity 2.5s ease, background 2.5s ease", background: `radial-gradient(circle at 40% 36%, #FFFAF0 0%, ${atmosphere.sunColor} 38%, ${atmosphere.sunGlowColor} 68%, rgba(255,196,138,0) 100%)`, boxShadow: `0 0 30px 8px ${hexA(atmosphere.sunGlowColor, darkMode ? 0.3 : 0.45)}, 0 0 0 1px ${hexA("#FFFFFF", darkMode ? 0.08 : 0.35)}` }} />
-
-                {/* birds: a couple of faint distant silhouettes drifting across the daytime sky only */}
-                {atmosphere.sunOpacity > 0.08 && [0, 1].map((i) => (
-                  <svg key={i} viewBox="0 0 24 12" style={{ position: "absolute", top: `${20 + i * 14}%`, left: "-10%", width: 18 - i * 4, height: 9 - i * 2, opacity: atmosphere.sunOpacity * 0.4, transition: "opacity 2.5s ease", animation: `ribbonBirdFly ${16 + i * 6}s linear ${i * 5}s infinite` }}>
-                    <path d="M2 8 Q6 1 12 8 Q18 1 22 8" fill="none" stroke={darkMode ? "rgba(255,255,255,0.55)" : "rgba(60,50,40,0.4)"} strokeWidth="1.6" strokeLinecap="round" />
-                  </svg>
-                ))}
-
-                {/* moon: soft sphere shading + offset shadow disc for a realistic crescent, plus glow halo */}
-                <div style={{ position: "absolute", right: 12, top: 10, width: 33, height: 33, opacity: atmosphere.moonOpacity, transition: "opacity 2.5s ease" }}>
-                  <div style={{ position: "absolute", inset: -8, borderRadius: "50%", background: "radial-gradient(circle, rgba(214,224,245,0.28) 0%, rgba(214,224,245,0) 70%)" }} />
-                  <div style={{ position: "absolute", inset: 0, borderRadius: "50%", background: "radial-gradient(circle at 34% 32%, #F4F7FC 0%, #D9E1F0 55%, #B9C4DC 100%)", boxShadow: "inset -4px -3px 7px rgba(40,48,72,0.28)" }} />
-                  <div style={{ position: "absolute", top: -2, left: 7, width: 33, height: 33, borderRadius: "50%", background: welcomeRibbonGradient(now, darkMode) }} />
-                </div>
-
-                {/* stars: a handful of soft, individually-timed twinkles \u2014 kept faint so it stays subtle */}
-                {RIBBON_STAR_POSITIONS.map((s, i) => (
-                  <div key={i} style={{ position: "absolute", left: `${s.x}%`, top: `${s.y}%`, width: s.size, height: s.size, borderRadius: "50%", background: "#FFFFFF", opacity: atmosphere.starOpacity * 0.7, transition: "opacity 2.5s ease", animation: atmosphere.starOpacity > 0.05 ? `ribbonStarTwinkle ${3.2 + i * 0.4}s ease-in-out ${s.delay}ms infinite` : "none" }} />
-                ))}
-
-                {/* morning: very faint drifting breeze streaks */}
-                {atmosphere.breezeOpacity > 0.02 && [0, 1, 2].map((i) => (
-                  <div key={i} style={{ position: "absolute", top: `${28 + i * 16}%`, left: 0, width: "40%", height: 1.5, borderRadius: 2, background: darkMode ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.55)", opacity: atmosphere.breezeOpacity, filter: "blur(0.5px)", animation: `ribbonBreezeDrift ${6.5 + i * 1.2}s linear ${i * 1.4}s infinite` }} />
-                ))}
+          <div>
+            <div style={{ position: "relative", overflow: "hidden", borderRadius: 26, marginBottom: 12, padding: "18px 20px 16px", background: welcomeRibbonGradient(now, darkMode), transition: "background 2.5s ease", boxShadow: CARD_SHADOW }}>
+              {/* One soft sky orb (sun by day, moon by night) replaces the old clouds / birds / stars / breeze layers */}
+              <div style={{ position: "absolute", top: 16, right: 18, width: 46, height: 46, pointerEvents: "none" }}>
+                <div style={{ position: "absolute", inset: 0, borderRadius: "50%", opacity: atmosphere.sunOpacity, transition: "opacity 2.5s ease", background: "radial-gradient(circle at 38% 34%, #FFFBEF 0%, #FFE29A 45%, #FFB84D 100%)", boxShadow: "0 0 0 8px rgba(255,214,120,0.22), 0 0 28px rgba(255,190,80,0.55)" }} />
+                <div style={{ position: "absolute", inset: 0, borderRadius: "50%", opacity: atmosphere.moonOpacity, transition: "opacity 2.5s ease", background: "radial-gradient(circle at 34% 32%, #F4F7FC 0%, #D9E1F0 55%, #B9C4DC 100%)", boxShadow: "0 0 0 8px rgba(214,224,245,0.12), 0 0 26px rgba(214,224,245,0.35)" }} />
               </div>
-
-              <div style={{ position: "relative" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <div style={{ flexShrink: 0, width: 34, height: 34, borderRadius: 11, background: darkMode ? "rgba(255,255,255,0.10)" : "rgba(255,255,255,0.55)", backdropFilter: "blur(6px)", WebkitBackdropFilter: "blur(6px)", display: "flex", alignItems: "center", justifyContent: "center", border: `1px solid ${darkMode ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.75)"}`, boxShadow: "0 3px 8px rgba(0,0,0,0.08)" }}>
-                    <GreetingIcon size={17} color={darkMode ? "#FFD9A0" : "#B9741E"} strokeWidth={2.1} />
-                  </div>
-                  <div style={{ fontSize: 21, fontWeight: 800, color: INK, letterSpacing: "-0.03em", display: "flex", alignItems: "center", gap: 6, lineHeight: 1.2 }}>
-                    {greeting}<span className="good-morning-wave" style={{ display: "inline-block" }}>👋</span>
-                  </div>
+              <div style={{ position: "relative", paddingRight: 64 }}>
+                <div style={{ fontSize: 25, fontWeight: 800, color: INK, letterSpacing: "-0.03em", display: "flex", alignItems: "center", gap: 8, lineHeight: 1.15, fontFamily: disp }}>
+                  {greeting}<span className="good-morning-wave" style={{ display: "inline-block", fontSize: 22 }}>👋</span>
                 </div>
-                {(totalActivities === 0 || completedActivities === totalActivities) && (
-                  <div style={{ fontSize: 12, color: INK_DIM, marginTop: 4, lineHeight: 1.35, maxWidth: "88%" }}>
-                    {totalActivities === 0
-                      ? "Plan your day and get started."
-                      : "Great work! Everything planned for today is completed."}
-                  </div>
-                )}
-                <div className="good-morning-motivation" style={{ marginTop: 10, display: "flex", alignItems: "flex-start", gap: 8, padding: "8px 12px", borderRadius: 14, background: darkMode ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.55)", backdropFilter: "blur(6px)", WebkitBackdropFilter: "blur(6px)", border: `1px solid ${darkMode ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.7)"}`, maxWidth: "92%" }}>
-                  <Sparkles size={12} color={darkMode ? "#FFD9A0" : "#B9741E"} strokeWidth={2.2} style={{ flexShrink: 0, marginTop: 1.5 }} />
-                  <div style={{ fontSize: 12, fontWeight: 600, color: INK, lineHeight: 1.4, fontStyle: "italic" }}>{dailyMotivation}</div>
+                <div style={{ fontSize: 13.5, color: INK_DIM, marginTop: 5, lineHeight: 1.4, fontWeight: 550 }}>
+                  {totalActivities === 0
+                    ? "Plan your day and get started."
+                    : completedActivities === totalActivities
+                      ? "All done. Everything planned for today is complete."
+                      : `${remainingActivities} of ${totalActivities} activities left today`}
                 </div>
+              </div>
+              <div className="good-morning-motivation" style={{ position: "relative", marginTop: 13, paddingTop: 12, display: "flex", alignItems: "flex-start", gap: 8, borderTop: `1px solid ${darkMode ? "rgba(255,255,255,0.10)" : "rgba(20,40,80,0.08)"}` }}>
+                <Sparkles size={13} color={darkMode ? "#FFD9A0" : "#B9741E"} strokeWidth={2.2} style={{ flexShrink: 0, marginTop: 2 }} />
+                <div style={{ fontSize: 12.5, fontWeight: 600, color: INK_DIM, lineHeight: 1.45, fontStyle: "italic" }}>{dailyMotivation}</div>
               </div>
             </div>
           </div>
@@ -9053,7 +9011,12 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                 onClick: () => { setPage("categories"); setCatTab(tomorrowMyDay.length ? "myday" : "shopping"); },
               }] : []),
             ].sort((x, y) => x.rank - y.rank);
-            if (attentionItems.length === 0) return null;
+            if (attentionItems.length === 0) return nextActivities.length > 0 ? null : (
+              <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", borderRadius: 22, background: PANEL, border: `1px dashed ${LINE}`, marginBottom: 12 }}>
+                <span style={{ width: 32, height: 32, borderRadius: 11, background: "rgba(52,199,89,0.14)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><CheckCircle2 size={17} color={TEAL} strokeWidth={2.2} /></span>
+                <span style={{ fontSize: 13.5, color: INK_DIM, fontWeight: 550, lineHeight: 1.4 }}>You're all clear. Nothing else needs your attention right now.</span>
+              </div>
+            );
             return (
               <div style={{ marginBottom: 16 }}>
                 <HomeSectionHead icon={Bell} label="Upcoming attention" count={attentionItems.length} action="View all" onAction={() => setPage("daily")} />
