@@ -3829,6 +3829,7 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
   const expGroupKeys = Object.keys(DAILY_EXPENSE_GROUPS);
   const [expGroup, setExpGroup] = useState(expGroupKeys[0]);
   const [expSub, setExpSub] = useState(null);
+  const [savMode, setSavMode] = useState(null); // Savings tab: null | "goals" | "add"
   const cur = monthly[mk] || {};
   const alloc = cur.allocation || {};
   const rowsOf = (k) => alloc[k] || [];
@@ -3985,10 +3986,11 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
           <div style={{ marginTop: 10, paddingTop: 10, borderTop: `1px solid ${LINE}` }}>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               {ALLOC_PRESETS[kind].filter((n) => !taken.has(n.toLowerCase())).map((n) => <ChipButton key={n} label={n} icon={Plus} onClick={() => addRow(n, "")} />)}
+              <ChipButton label="Goals" icon={Target} active={savMode === "goals"} onClick={() => setSavMode(savMode === "goals" ? null : "goals")} />
+              <ChipButton label="Add" icon={Plus} active={savMode === "add"} onClick={() => setSavMode(savMode === "add" ? null : "add")} />
             </div>
-            {kind === "saving" && (
+            {savMode === "goals" && (
               <div style={{ marginTop: 12 }}>
-                <div style={{ fontSize: 12, color: INK_FAINT, fontWeight: 650, marginBottom: 6 }}>Goals</div>
                 {financeGoals.length === 0 ? (
                   <div style={{ fontSize: 12.5, color: INK_FAINT }}>No financial goals yet. Add one in Finance → Goals to allocate money to it.</div>
                 ) : (
@@ -3999,6 +4001,13 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
                     {financeGoals.every((g) => rows.some((r) => r.goalId === g.id)) && <div style={{ fontSize: 12.5, color: INK_FAINT }}>All financial goals are allocated.</div>}
                   </div>
                 )}
+              </div>
+            )}
+            {savMode === "add" && (
+              <div style={{ display: "flex", gap: 6, marginTop: 12 }}>
+                <TextField placeholder="Name" value={newName} onChange={(e) => setNewName(e.target.value)} style={{ flex: 1.4 }} />
+                <TextField type="number" inputMode="decimal" placeholder="Amount" value={newAmt} onChange={(e) => setNewAmt(e.target.value)} style={{ flex: 1, fontFamily: mono }} />
+                <button type="button" onClick={() => { addRow(newName, newAmt); setNewName(""); setNewAmt(""); }} disabled={!newName.trim()} aria-label="Add" style={{ width: 44, flexShrink: 0, border: "none", borderRadius: 12, background: newName.trim() ? BRASS : PANEL_2, color: newName.trim() ? "#fff" : INK_FAINT, display: "flex", alignItems: "center", justifyContent: "center", cursor: newName.trim() ? "pointer" : "default" }}><Check size={20} /></button>
               </div>
             )}
           </div>
