@@ -3122,6 +3122,7 @@ const CATEGORY_DEFS = [
   { id: "myday", label: "My Day", icon: Users },
   { id: "finance", label: "Finance", icon: Wallet },
   { id: "financegoals", label: "Financial Goals", icon: Target },
+  { id: "allocation", label: "Monthly Allocation", icon: PiggyBank },
   { id: "career", label: "Career Growth", icon: Briefcase },
   { id: "health", label: "Health", icon: HeartPulse },
   { id: "trip", label: "Trips", icon: Plane },
@@ -3134,6 +3135,7 @@ const PLANNER_CATEGORY_META = {
   myday: { desc: "Plan your day and track your activities", fg: "#6D28D9", bg: "rgba(109,40,217,0.14)" },
   finance: { desc: "Manage income, expenses and budget", fg: "#0F9D58", bg: "rgba(15,157,88,0.14)" },
   financegoals: { desc: "Set goals and build your future", fg: "#C88A12", bg: "rgba(200,138,18,0.16)" },
+  allocation: { desc: "Split your month into expenses and savings", fg: "#0891B2", bg: "rgba(8,145,178,0.14)" },
   career: { desc: "Track skills, goals and your progress", fg: "#2563EB", bg: "rgba(37,99,235,0.13)" },
   health: { desc: "Take care of your health and wellness", fg: "#DB2777", bg: "rgba(219,39,119,0.13)" },
   trip: { desc: "Plan trips and manage your travel details", fg: "#0D9488", bg: "rgba(13,148,136,0.15)" },
@@ -3811,6 +3813,156 @@ function GoalSeg({ options, value, onChange }) {
     </div>
   );
 }
+// ---- Monthly Allocation (Planner → Money): split the month's budget into expense and saving buckets ----
+const ALLOC_PRESETS = {
+  expense: ["Rent", "Food", "Transport", "Bills", "Shopping", "Health", "Entertainment", "Other"],
+  saving: ["Emergency fund", "Investments", "Gold", "Goals", "Retirement", "Other"],
+};
+function allocShiftMonth(mk, d) { const [y, m] = mk.split("-").map(Number); const dt = new Date(y, m - 1 + d, 1); return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`; }
+function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup }) {
+  const [mk, setMk] = useState(initialMonth);
+  const [tab, setTab] = useState("expense");
+  const [newName, setNewName] = useState("");
+  const [newAmt, setNewAmt] = useState("");
+  const cur = monthly[mk] || {};
+  const alloc = cur.allocation || {};
+  const rowsOf = (k) => alloc[k] || [];
+  const budget = parseFloat(cur.income) || 0;
+  const sum = (rows) => rows.reduce((a, r) => a + (parseFloat(r.amount) || 0), 0);
+  const eTotal = sum(rowsOf("expense")), sTotal = sum(rowsOf("saving"));
+  const free = budget - eTotal - sTotal;
+  const spent = spentByGroup(mk);
+  const spentTotal = Object.values(spent).reduce((a, v) => a + v, 0);
+  const setRows = (kind, rows) => setMonthly((prev) => { const c = prev[mk] || {}; const a = c.allocation || {}; return { ...prev, [mk]: { ...c, allocation: { ...a, [kind]: rows } } }; });
+  const addRow = (name, amt) => { const n = (name || "").trim(); if (!n) return; setRows(tab, [...rowsOf(tab), { id: "al" + Date.now() + Math.floor(Math.random() * 1000), name: n, amount: amt === "" || amt == null ? "" : String(amt) }]); };
+  const updRow = (id, patch) => setRows(tab, rowsOf(tab).map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  const delRow = (id) => setRows(tab, rowsOf(tab).filter((r) => r.id !== id));
+  const prevAlloc = (monthly[allocShiftMonth(mk, -1)] || {}).allocation || {};
+  const canCopy = tab !== "summary" && rowsOf(tab).length === 0 && (prevAlloc[tab] || []).length > 0;
+  const copyPrev = () => setRows(tab, (prevAlloc[tab] || []).map((r, i) => ({ ...r, id: "al" + Date.now() + i })));
+  const pctOf = (v) => (budget > 0 ? Math.round((v / budget) * 100) : 0);
+  const kind = tab === "saving" ? "saving" : "expense";
+  const accent = kind === "saving" ? TEAL : BRASS;
+  const total = kind === "saving" ? sTotal : eTotal;
+  const rows = rowsOf(kind);
+  const taken = new Set(rows.map((r) => r.name.toLowerCase()));
+  const step = (d) => { setMk(allocShiftMonth(mk, d)); setNewName(""); setNewAmt(""); };
+  const barBase = Math.max(budget, eTotal + sTotal, 1);
+  const seg = (v, c) => <div style={{ width: `${(Math.max(0, v) / barBase) * 100}%`, background: c, height: "100%" }} />;
+  const statRow = (label, v, c, sub) => (
+    <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 0", borderTop: `1px solid ${LINE}` }}>
+      <span style={{ width: 10, height: 10, borderRadius: 5, background: c, flexShrink: 0 }} />
+      <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 14, fontWeight: 650, color: INK }}>{label}</div>{sub ? <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 1 }}>{sub}</div> : null}</div>
+      <div style={{ fontFamily: mono, fontSize: 15, fontWeight: 800, color: INK }}>{inr(v)}</div>
+    </div>
+  );
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+        <button type="button" onClick={() => step(-1)} aria-label="Previous month" style={{ width: 34, height: 34, borderRadius: 17, border: "none", background: PANEL, boxShadow: CARD_SHADOW, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: INK }}><ChevronLeft size={18} /></button>
+        <div style={{ textAlign: "center" }}>
+          <div style={{ fontSize: 16, fontWeight: 800, color: INK, fontFamily: disp }}>{monthLabel(mk)}</div>
+          <div style={{ fontSize: 12, color: INK_FAINT, marginTop: 1 }}>{budget > 0 ? `Budget ${inr(budget)}` : "No budget set"}</div>
+        </div>
+        <button type="button" onClick={() => step(1)} aria-label="Next month" style={{ width: 34, height: 34, borderRadius: 17, border: "none", background: PANEL, boxShadow: CARD_SHADOW, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: INK }}><ChevronRight size={18} /></button>
+      </div>
+      <div style={{ display: "flex", background: PANEL_2, borderRadius: 14, padding: 3, gap: 2 }}>
+        {[["expense", "Expenses"], ["saving", "Savings"], ["summary", "Summary"]].map(([k, l]) => (
+          <button key={k} type="button" onClick={() => { setTab(k); setNewName(""); setNewAmt(""); }} style={{ flex: 1, minWidth: 0, border: "none", borderRadius: 11, padding: "8px 4px", fontSize: 13.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", background: tab === k ? PANEL : "transparent", color: tab === k ? INK : INK_FAINT, boxShadow: tab === k ? "0 1px 4px rgba(0,0,0,.10)" : "none" }}>{l}</button>
+        ))}
+      </div>
+
+      {tab !== "summary" ? (
+        <Card style={{ padding: 12, borderRadius: 20 }}>
+          <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 8 }}>
+            <div>
+              <div style={{ fontSize: 11.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase" }}>{kind === "saving" ? "Saving allocation" : "Expense allocation"}</div>
+              <div style={{ fontFamily: mono, fontSize: 24, fontWeight: 800, color: accent, lineHeight: 1.1, marginTop: 3 }}>{inr(total)}</div>
+            </div>
+            <div style={{ textAlign: "right", fontSize: 12, color: free < 0 ? CORAL : INK_DIM, fontWeight: 650 }}>{budget > 0 ? (free < 0 ? `${inr(-free)} over budget` : `${inr(free)} unallocated`) : "Set a budget in Finance"}{budget > 0 ? <div style={{ color: INK_FAINT, fontWeight: 600 }}>{pctOf(total)}% of budget</div> : null}</div>
+          </div>
+          <div style={{ marginTop: 8 }}><ProgressBar pct={budget > 0 ? (total / budget) * 100 : 0} color={free < 0 ? CORAL : accent} /></div>
+
+          <div style={{ marginTop: 12, display: "flex", flexDirection: "column" }}>
+            {rows.map((r) => {
+              const a = parseFloat(r.amount) || 0;
+              const sp = kind === "expense" ? spent[r.name.toLowerCase()] : undefined;
+              return (
+                <div key={r.id} style={{ padding: "9px 0", borderTop: `1px solid ${LINE}` }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: 14.5, fontWeight: 700, color: INK, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.name}</div>
+                      <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 1 }}>{budget > 0 ? `${pctOf(a)}% of budget` : "\u2014"}{sp !== undefined ? ` \u00b7 spent ${inr(sp)}` : ""}</div>
+                    </div>
+                    <TextField type="number" inputMode="decimal" placeholder="0" aria-label={`${r.name} amount`} value={r.amount} onChange={(e) => updRow(r.id, { amount: e.target.value })} style={{ width: 100, fontFamily: mono, textAlign: "right", fontWeight: 700, padding: "8px 10px" }} />
+                    <IconAction onClick={() => delRow(r.id)} title="Remove"><Trash2 size={15} /></IconAction>
+                  </div>
+                  {sp !== undefined && a > 0 && <div style={{ marginTop: 6 }}><ProgressBar pct={(sp / a) * 100} color={sp > a ? CORAL : accent} /></div>}
+                </div>
+              );
+            })}
+            {rows.length === 0 && (
+              <div style={{ borderTop: `1px solid ${LINE}`, padding: "18px 0 6px", textAlign: "center", color: INK_FAINT, fontSize: 13.5 }}>
+                Nothing allocated yet. Tap a category below.
+                {canCopy && <div style={{ marginTop: 10 }}><button type="button" onClick={copyPrev} style={{ border: `1px solid ${LINE}`, background: "transparent", color: BRASS, borderRadius: 980, padding: "8px 14px", fontSize: 13, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>Copy from {monthLabel(allocShiftMonth(mk, -1))}</button></div>}
+              </div>
+            )}
+          </div>
+
+          <div style={{ marginTop: 10, paddingTop: 10, borderTop: `1px solid ${LINE}` }}>
+            <div style={{ fontSize: 12, color: INK_FAINT, fontWeight: 650, marginBottom: 6 }}>Quick add</div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {ALLOC_PRESETS[kind].filter((n) => !taken.has(n.toLowerCase())).map((n) => <ChipButton key={n} label={n} icon={Plus} onClick={() => addRow(n, "")} />)}
+            </div>
+            <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
+              <TextField placeholder="Custom name" value={newName} onChange={(e) => setNewName(e.target.value)} style={{ flex: 1.4 }} />
+              <TextField type="number" inputMode="decimal" placeholder="Amount" value={newAmt} onChange={(e) => setNewAmt(e.target.value)} style={{ flex: 1, fontFamily: mono }} />
+              <button type="button" onClick={() => { addRow(newName, newAmt); setNewName(""); setNewAmt(""); }} disabled={!newName.trim()} aria-label="Add" style={{ width: 44, flexShrink: 0, border: "none", borderRadius: 12, background: newName.trim() ? BRASS : PANEL_2, color: newName.trim() ? "#fff" : INK_FAINT, display: "flex", alignItems: "center", justifyContent: "center", cursor: newName.trim() ? "pointer" : "default" }}><Plus size={20} /></button>
+            </div>
+          </div>
+        </Card>
+      ) : (
+        <Card style={{ padding: 14, borderRadius: 20 }}>
+          <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 8 }}>
+            <div>
+              <div style={{ fontSize: 11.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase" }}>{free < 0 ? "Over-allocated" : "Left to allocate"}</div>
+              <div style={{ fontFamily: mono, fontSize: 26, fontWeight: 800, color: free < 0 ? CORAL : TEAL, lineHeight: 1.1, marginTop: 3 }}>{inr(Math.abs(free))}</div>
+            </div>
+            <span style={{ fontFamily: mono, fontSize: 12.5, fontWeight: 800, color: INK_DIM, background: PANEL_2, borderRadius: 980, padding: "4px 10px" }}>{budget > 0 ? `${pctOf(eTotal + sTotal)}% planned` : "No budget"}</span>
+          </div>
+          <div style={{ display: "flex", height: 12, borderRadius: 999, overflow: "hidden", background: PANEL_2, marginTop: 12 }}>
+            {seg(eTotal, BRASS)}{seg(sTotal, TEAL)}{seg(free > 0 ? free : 0, "transparent")}
+          </div>
+          <div style={{ marginTop: 6 }}>
+            {statRow("Budget", budget, INK_FAINT, "Set in Finance \u2192 Monthly budget")}
+            {statRow("Expenses", eTotal, BRASS, `${rowsOf("expense").length} item${rowsOf("expense").length === 1 ? "" : "s"} \u00b7 ${pctOf(eTotal)}%`)}
+            {statRow("Savings", sTotal, TEAL, `${rowsOf("saving").length} item${rowsOf("saving").length === 1 ? "" : "s"} \u00b7 ${pctOf(sTotal)}% savings rate`)}
+            {statRow(free < 0 ? "Over budget" : "Unallocated", Math.abs(free), free < 0 ? CORAL : "#9CA3AF", free < 0 ? "Reduce an allocation or raise the budget" : null)}
+          </div>
+          {eTotal > 0 && (
+            <div style={{ marginTop: 10, background: PANEL_2, borderRadius: 16, padding: "10px 12px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, fontWeight: 700, color: INK }}><span>Spent so far</span><span style={{ fontFamily: mono }}>{inr(spentTotal)} <span style={{ color: INK_FAINT, fontWeight: 600 }}>of {inr(eTotal)}</span></span></div>
+              <div style={{ marginTop: 7 }}><ProgressBar pct={(spentTotal / eTotal) * 100} color={spentTotal > eTotal ? CORAL : BRASS} /></div>
+            </div>
+          )}
+          {rowsOf("expense").length + rowsOf("saving").length > 0 && (
+            <div style={{ marginTop: 12 }}>
+              <div style={{ fontSize: 12, color: INK_FAINT, fontWeight: 700, marginBottom: 4 }}>Biggest allocations</div>
+              {[...rowsOf("expense").map((r) => ({ ...r, k: "e" })), ...rowsOf("saving").map((r) => ({ ...r, k: "s" }))].filter((r) => (parseFloat(r.amount) || 0) > 0).sort((a, b) => (parseFloat(b.amount) || 0) - (parseFloat(a.amount) || 0)).slice(0, 5).map((r) => (
+                <div key={r.k + r.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 0" }}>
+                  <span style={{ width: 8, height: 8, borderRadius: 4, background: r.k === "s" ? TEAL : BRASS, flexShrink: 0 }} />
+                  <span style={{ flex: 1, minWidth: 0, fontSize: 13.5, color: INK, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.name}</span>
+                  <span style={{ fontFamily: mono, fontSize: 13.5, fontWeight: 700, color: INK }}>{inr(parseFloat(r.amount) || 0)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      )}
+    </div>
+  );
+}
+
 function MoreOptions({ children }) {
   const [open, setOpen] = useState(false);
   return (
@@ -10076,7 +10228,7 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
               {(() => {
                 const groups = [
                   { label: "Daily", ids: ["myday", "activity", "shopping"] },
-                  { label: "Money", ids: ["finance", "financegoals"] },
+                  { label: "Money", ids: ["finance", "allocation", "financegoals"] },
                   { label: "Growth & Life", ids: ["career", "health", "trip"] },
                   { label: "Work", ids: ["office"] },
                 ];
@@ -10557,6 +10709,9 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
             </>
           ) : (
             <>
+              {catTab === "allocation" && (
+                <MonthlyAllocation initialMonth={curMonth} monthly={financeMonthly} setMonthly={setFinanceMonthly} spentByGroup={(mk) => { const out = {}; Object.entries(dailyLogs).filter(([d]) => d.slice(0, 7) === mk).forEach(([, log]) => (log.expenses || []).forEach((e) => { const k = String(e.group || "General").toLowerCase(); out[k] = (out[k] || 0) + (Number(e.amount) || 0); })); return out; }} />
+              )}
               {catTab === "financegoals" && (
                 <>
                   {(() => {
@@ -10764,7 +10919,7 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                   </div>
                 </>
               )}
-              {((catTab !== "finance" && catTab !== "financegoals") || (catTab === "financegoals" && financeGoalView === "goals")) && (
+              {((catTab !== "finance" && catTab !== "financegoals" && catTab !== "allocation") || (catTab === "financegoals" && financeGoalView === "goals")) && (
                 <>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8 }}>
                 <SectionLabel>Goals</SectionLabel>
