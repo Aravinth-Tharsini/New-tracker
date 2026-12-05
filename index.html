@@ -10806,7 +10806,7 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                     );
                   })()}
                   <div style={{ display: "flex", background: PANEL_2, borderRadius: 16, padding: 3, gap: 2, marginBottom: 8 }}>
-                    {[["goals", "Goals", categoryGoals.filter((g) => !g.done).length, Target], ["repayments", "Reminder due", repayments.filter((r) => !r.paid).length, Bell]].map(([k, l, n, TabIcon]) => {
+                    {[["goals", "Goals", categoryGoals.filter((g) => !g.done).length, Target], ["repayments", "Reminder due", repayments.filter((r) => !r.paid).length, Bell], ["investment", "Investment", 0, TrendingUp]].map(([k, l, n, TabIcon]) => {
                       const on = financeGoalView === k;
                       return (
                         <button key={k} type="button" onClick={() => { setFinanceGoalView(k); setHistoryExpanded(false); }} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, border: "none", borderRadius: 13, padding: "7px 6px", fontSize: 13.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", background: on ? PANEL : "transparent", color: on ? INK : INK_FAINT, boxShadow: on ? "0 1px 4px rgba(0,0,0,.10)" : "none" }}>
@@ -10816,6 +10816,12 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                       );
                     })}
                   </div>
+                  {financeGoalView === "investment" && (
+                    <Card style={{ textAlign: "center", padding: "30px 18px", borderRadius: 20 }}>
+                      <div style={{ fontSize: 15, fontWeight: 700, color: INK }}>Investment</div>
+                      <div style={{ fontSize: 13, color: INK_FAINT, marginTop: 4 }}>Nothing here yet.</div>
+                    </Card>
+                  )}
                 </>
               )}
               {catTab === "finance" && (() => {
