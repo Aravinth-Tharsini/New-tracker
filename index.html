@@ -3984,6 +3984,21 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
   const taken = new Set(rows.map((r) => r.name.toLowerCase()));
   const step = (d) => { setMk(allocShiftMonth(mk, d)); setNewName(""); setNewAmt(""); };
   const histKeys = Object.keys(monthly).filter((k) => /^\d{4}-\d{2}$/.test(k) && k < mk && ((((monthly[k] || {}).allocation || {})[kind]) || []).some((r) => (parseFloat(r.amount) || 0) > 0)).sort().reverse();
+  // Used per row: expenses = spent on that item; investments / goals = as tracked in the Summary. Other savings have no usage tracking, so they stay listed.
+  const gi = goalsFunding(mk);
+  const rKey = (r) => String(r.name || "").trim().toLowerCase();
+  const isInv = (r) => rKey(r) === "investments" || rKey(r) === "investment";
+  const isGoal = (r) => rKey(r) === "goals" || !!r.goalId;
+  const rowStat = (r) => {
+    const a0 = parseFloat(r.amount) || 0;
+    if (kind === "expense") return { a: a0, u: r.group ? (spent[(r.group + "|" + r.name).toLowerCase()] || 0) : (spent[rKey(r)] || 0), tracked: true };
+    if (isInv(r)) return { a: a0, u: rows.filter(isInv)[0] === r ? (spent["investment"] || 0) : 0, tracked: true };
+    if (isGoal(r)) return { a: gi.pool, u: gi.used, tracked: gi.pool > 0 };
+    return { a: a0, u: 0, tracked: false };
+  };
+  const rowDone = (r) => { const st = rowStat(r); return st.tracked && st.a > 0 && st.u >= st.a; };
+  const doneRows = rows.filter(rowDone);
+  const activeRows = rows.filter((r) => !rowDone(r));
   useEffect(() => {
     // The round "+" button (same one Finance Goals uses) sends this event.
     const h = () => { if (tab === "summary") { setTab("expense"); setAdding(true); } else setAdding((v) => !v); setHistOpen(false); };
@@ -4041,17 +4056,9 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
 
       {tab !== "summary" ? (
         <Card style={{ padding: 12, borderRadius: 20 }}>
-          <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 8 }}>
-            <div>
-              <div style={{ fontSize: 11.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase" }}>{kind === "saving" ? "Saving allocation" : "Expense allocation"}</div>
-              <div style={{ fontFamily: mono, fontSize: 24, fontWeight: 800, color: accent, lineHeight: 1.1, marginTop: 3 }}>{inr(total)}</div>
-            </div>
-            <div style={{ textAlign: "right", fontSize: 12, color: free < 0 ? CORAL : INK_DIM, fontWeight: 650 }}>{budget > 0 ? (free < 0 ? `${inr(-free)} over` : `${inr(free)} remaining`) : "Nothing available"}{budget > 0 ? <div style={{ color: INK_FAINT, fontWeight: 600 }}>{pctOf(total)}% of available</div> : null}</div>
-          </div>
-          <div style={{ marginTop: 8 }}><ProgressBar pct={budget > 0 ? (total / budget) * 100 : 0} color={free < 0 ? CORAL : accent} /></div>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 14 }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 0 }}>
             <div style={{ fontSize: 11.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase" }}>{allocMonthName(mk)} {mk.slice(0, 4)}</div>
-            {histKeys.length > 0 && (
+            {(histKeys.length > 0 || doneRows.length > 0) && (
               <button type="button" onClick={() => setHistOpen((v) => !v)} title={histOpen ? "Hide history" : "View history"} aria-label={histOpen ? "Hide history" : "View history"} style={{ display: "flex", alignItems: "center", gap: 5, flexShrink: 0, background: histOpen ? PANEL_2 : "transparent", border: `1px solid ${histOpen ? TEAL : LINE}`, color: histOpen ? TEAL : INK_DIM, borderRadius: 980, padding: "6px 12px", fontSize: 13.5, cursor: "pointer", fontWeight: 700, fontFamily: "inherit" }}>
                 <History size={15} /> <span>History</span>
               </button>
@@ -4059,8 +4066,9 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
           </div>
 
           <div style={{ marginTop: 6, display: "flex", flexDirection: "column" }}>
-            {rows.map((r) => {
+            {activeRows.map((r) => {
               const a = parseFloat(r.amount) || 0;
+              const st = rowStat(r);
               const sp = kind === "expense" ? (r.group ? spent[(r.group + "|" + r.name).toLowerCase()] || 0 : spent[r.name.toLowerCase()]) : undefined;
               const RIcon = kind === "expense" && r.group ? (EXPENSE_GROUP_ICON[r.group] || Receipt) : null;
               const rColor = r.group ? (EXPENSE_GROUP_COLOR[r.group] || BRASS) : BRASS;
@@ -4070,7 +4078,7 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
                     {RIcon ? <div style={{ width: 34, height: 34, borderRadius: 11, background: hexA(rColor, LT_DARK ? 0.22 : 0.13), display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><RIcon size={16} color={rColor} strokeWidth={2.2} /></div> : null}
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 14.5, fontWeight: 700, color: INK, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.name}</div>
-                      <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 1 }}>{r.group ? `${r.group} \u00b7 ` : ""}{r.goalId ? "Financial goal \u00b7 " : ""}{budget > 0 ? `${pctOf(a)}% of available` : "\u2014"}{sp !== undefined ? ` \u00b7 spent ${inr(sp)}` : ""}</div>
+                      <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 1 }}>{r.group ? `${r.group} \u00b7 ` : ""}{r.goalId ? "Financial goal \u00b7 " : ""}{budget > 0 ? `${pctOf(a)}% of available` : "\u2014"}{sp !== undefined ? ` \u00b7 spent ${inr(sp)}` : ""}{st.tracked ? <span style={{ color: st.a - st.u < 0 ? CORAL : TEAL, fontWeight: 700 }}>{" \u00b7 "}{st.a - st.u < 0 ? `over ${inr(st.u - st.a)}` : `balance ${inr(st.a - st.u)}`}</span> : null}</div>
                     </div>
                     <TextField type="number" inputMode="decimal" placeholder="0" aria-label={`${r.name} amount`} value={r.amount} onChange={(e) => updRow(r.id, { amount: e.target.value })} style={{ width: 100, fontFamily: mono, textAlign: "right", fontWeight: 700, padding: "8px 10px" }} />
                     <IconAction onClick={() => delRow(r.id)} title="Remove"><Trash2 size={15} /></IconAction>
@@ -4079,17 +4087,30 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
                 </div>
               );
             })}
-            {rows.length === 0 && (
+            {activeRows.length === 0 && (
               <div style={{ borderTop: `1px solid ${LINE}`, padding: "18px 0 6px", textAlign: "center", color: INK_FAINT, fontSize: 13.5 }}>
-                Nothing allocated yet. Tap the + button to add.
+                {doneRows.length > 0 ? "Everything allocated is fully used. See History." : "Nothing allocated yet. Tap the + button to add."}
                 {canCopy && <div style={{ marginTop: 10 }}><button type="button" onClick={copyPrev} style={{ border: `1px solid ${LINE}`, background: "transparent", color: BRASS, borderRadius: 980, padding: "8px 14px", fontSize: 13, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>Copy from {allocMonthName(allocShiftMonth(mk, -1))}</button></div>}
               </div>
             )}
           </div>
 
-          {histOpen && histKeys.length > 0 && (
+          {histOpen && (histKeys.length > 0 || doneRows.length > 0) && (
             <div style={{ marginTop: 12, paddingTop: 12, borderTop: `1px solid ${LINE}` }}>
               <div style={{ fontSize: 11.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase", marginBottom: 4 }}>{kind === "saving" ? "Saving history" : "Expense history"}</div>
+              {doneRows.length > 0 && (
+                <div style={{ padding: "10px 0", borderTop: `1px solid ${LINE}` }}>
+                  <div style={{ fontSize: 14.5, fontWeight: 800, color: INK }}>{allocMonthName(mk)} {mk.slice(0, 4)} <span style={{ fontSize: 12, fontWeight: 700, color: TEAL }}>{"\u00b7"} fully used</span></div>
+                  <div style={{ marginTop: 6, display: "flex", flexDirection: "column", gap: 4 }}>
+                    {doneRows.map((r) => { const st = rowStat(r); return (
+                      <div key={r.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, fontSize: 13, color: INK_DIM }}>
+                        <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.name}{r.group ? <span style={{ color: INK_FAINT }}> {"\u00b7"} {r.group}</span> : null}</span>
+                        <span style={{ fontFamily: mono, fontWeight: 700, color: INK, whiteSpace: "nowrap" }}>{inr(st.a)}<span style={{ color: INK_FAINT, fontWeight: 600 }}> / {inr(st.u)}</span></span>
+                      </div>
+                    ); })}
+                  </div>
+                </div>
+              )}
               {histKeys.slice(0, histCount).map((hk) => {
                 const hRows = ((((monthly[hk] || {}).allocation || {})[kind]) || []).filter((r) => (parseFloat(r.amount) || 0) > 0);
                 const hSp = kind === "expense" ? spentByGroup(hk) : null;
