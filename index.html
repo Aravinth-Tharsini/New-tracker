@@ -10831,6 +10831,30 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                       );
                     })}
                   </div>
+                  {(financeGoalView === "goals" || financeGoalView === "investment") && (() => {
+                    // Money set aside in Planner -> Monthly Allocation -> Savings for this month.
+                    const saveRows = (((financeMonthly[curMonth] || {}).allocation || {}).saving) || [];
+                    const isInv = financeGoalView === "investment";
+                    const allocated = saveRows.filter((r) => { const n = String(r.name || "").toLowerCase(); return isInv ? (n === "investments" || n === "investment") : (n === "goals" || !!r.goalId); }).reduce((a, r) => a + (parseFloat(r.amount) || 0), 0);
+                    const invested = isInv ? Object.entries(dailyLogs).filter(([d]) => d.slice(0, 7) === curMonth).reduce((a, [, log]) => a + (log.expenses || []).filter((e) => e.group === "Investment").reduce((x, e) => x + (Number(e.amount) || 0), 0), 0) : 0;
+                    const left = allocated - invested;
+                    const col = (label, val, color) => (
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: 10.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase", whiteSpace: "nowrap" }}>{label}</div>
+                        <div style={{ fontFamily: mono, fontSize: 18, fontWeight: 800, color, lineHeight: 1.1, marginTop: 4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{inr(val)}</div>
+                      </div>
+                    );
+                    return (
+                      <Card style={{ marginBottom: 8, padding: 12, borderRadius: 20 }}>
+                        <div style={{ display: "flex", gap: 10 }}>
+                          {col("Allocated this month", allocated, BRASS)}
+                          {isInv && col("Invested", invested, TEAL)}
+                          {isInv && col(left < 0 ? "Over by" : "Left", Math.abs(left), left < 0 ? CORAL : INK)}
+                        </div>
+                        {allocated <= 0 && <div style={{ fontSize: 12, color: INK_FAINT, marginTop: 8 }}>Nothing allocated yet. Set it in Monthly Allocation → Savings.</div>}
+                      </Card>
+                    );
+                  })()}
                   {financeGoalView === "investment" && (() => {
                     const allInv = Object.entries(dailyLogs).flatMap(([d, log]) => (log.expenses || []).filter((e) => e.group === "Investment").map((e) => ({ ...e, date: d }))).sort((x, y) => String(y.time || y.date).localeCompare(String(x.time || x.date)));
                     const monthInv = allInv.filter((e) => e.date.slice(0, 7) === curMonth);
