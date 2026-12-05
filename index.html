@@ -3933,6 +3933,57 @@ const ALLOC_PRESETS = {
 };
 function allocShiftMonth(mk, d) { const [y, m] = mk.split("-").map(Number); const dt = new Date(y, m - 1 + d, 1); return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`; }
 function allocMonthName(mk) { const [y, m] = mk.split("-"); return new Date(Number(y), Number(m) - 1, 1).toLocaleDateString("en-GB", { month: "long" }); }
+// ---- AllocChart: Allocated / Used / Balance bars (plus month-wise bars for a year) for the Monthly Allocation summary ----
+function AllocChart({ cats, months, monthLabels }) {
+  const scale = Math.max(1, ...cats.map((r) => Math.max(r.alloc, r.used)));
+  const any = cats.some((r) => r.alloc > 0 || r.used > 0);
+  const key = (c, t, o) => <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11.5, color: INK_DIM, fontWeight: 650 }}><span style={{ width: 10, height: 10, borderRadius: 3, background: c, opacity: o || 1 }} />{t}</span>;
+  const W = 340, BASE = 108, MAXH = 96, bw = W / 12;
+  const mx = months ? Math.max(1, ...months.map((m) => Math.max(m.alloc, m.used))) : 1;
+  return (
+    <div style={{ marginBottom: 6 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", marginBottom: 4 }}>{key("#0071E3", "Used")}{key("#0071E3", "Balance left", 0.28)}{key(CORAL, "Over")}</div>
+      {!any ? <div style={{ padding: "14px 0 8px", textAlign: "center", color: INK_FAINT, fontSize: 13 }}>Nothing allocated or used in this period yet.</div> : cats.map((r) => {
+        const rem = r.alloc - r.used, over = rem < 0;
+        const w = (v) => `${(Math.max(0, v) / scale) * 100}%`;
+        return (
+          <div key={r.label} data-testid={`chart-${r.label}`} style={{ padding: "7px 0" }}>
+            <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
+              <span style={{ fontSize: 13.5, fontWeight: 700, color: INK }}>{r.label}</span>
+              <span style={{ fontFamily: mono, fontSize: 12.5, fontWeight: 800, color: over ? CORAL : TEAL }}>{over ? `Over ${inr(-rem)}` : `Balance ${inr(rem)}`}</span>
+            </div>
+            <div style={{ display: "flex", height: 14, borderRadius: 7, overflow: "hidden", background: PANEL_2, marginTop: 5 }}>
+              <div style={{ width: w(Math.min(r.used, r.alloc)), background: r.color }} />
+              <div style={{ width: w(rem), background: r.color, opacity: 0.28 }} />
+              <div style={{ width: w(-rem), background: CORAL }} />
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", fontFamily: mono, fontSize: 11.5, color: INK_DIM, marginTop: 4 }}><span>Allocated {inr(r.alloc)}</span><span>Used {inr(r.used)}</span></div>
+          </div>
+        );
+      })}
+      {months && any && (
+        <div style={{ marginTop: 10 }}>
+          <div style={{ fontSize: 11.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase", marginBottom: 4 }}>Month by month</div>
+          <svg viewBox={`0 0 ${W} 132`} width="100%" role="img" aria-label="Allocated and used each month" style={{ display: "block" }}>
+            {months.map((m, i) => {
+              const x = i * bw + (bw - 18) / 2, ha = (m.alloc / mx) * MAXH, hu = (m.used / mx) * MAXH, o = m.used > m.alloc;
+              return (
+                <g key={i}>
+                  {m.alloc > 0 && <rect data-testid="bar-alloc" x={x} y={BASE - ha} width={18} height={ha} rx={3} fill="#0071E3" opacity={0.28} />}
+                  {m.used > 0 && <rect data-testid="bar-used" x={x} y={BASE - hu} width={18} height={hu} rx={3} fill={o ? CORAL : "#0071E3"} />}
+                  <text x={x + 9} y={BASE + 14} textAnchor="middle" fontSize="9" style={{ fill: INK_FAINT }}>{monthLabels[i]}</text>
+                </g>
+              );
+            })}
+            <line x1="0" y1={BASE} x2={W} y2={BASE} style={{ stroke: LINE }} strokeWidth="1" />
+          </svg>
+        </div>
+      )}
+    </div>
+  );
+}
+// ---- end AllocChart ----
+
 function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, availableFor, goalsFunding = () => ({ pool: 0, used: 0 }) }) {
   const [mk, setMk] = useState(initialMonth);
   const [tab, setTab] = useState("expense");
@@ -4358,9 +4409,9 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
                         const invU = sp["investment"] || 0;
                         const expU = Object.entries(sp).filter(([q]) => q.indexOf("|") < 0 && q !== "investment").reduce((a, [, v]) => a + v, 0);
                         const alloc = expA + savA + invA, used = expU + invU;
-                        return { k, expA, savA, invA, alloc, used, bal: alloc - used, has: alloc > 0 || used > 0 };
+                        return { k, expA, savA, invA, expU, invU, alloc, used, bal: alloc - used, has: alloc > 0 || used > 0 };
                       };
-                      const addUp = (list) => list.reduce((o, m) => ({ expA: o.expA + m.expA, savA: o.savA + m.savA, invA: o.invA + m.invA, alloc: o.alloc + m.alloc, used: o.used + m.used }), { expA: 0, savA: 0, invA: 0, alloc: 0, used: 0 });
+                      const addUp = (list) => list.reduce((o, m) => ({ expA: o.expA + m.expA, savA: o.savA + m.savA, invA: o.invA + m.invA, expU: o.expU + m.expU, invU: o.invU + m.invU, alloc: o.alloc + m.alloc, used: o.used + m.used }), { expA: 0, savA: 0, invA: 0, expU: 0, invU: 0, alloc: 0, used: 0 });
                       const yMonths = (y) => MS.map((_, i) => mData(`${y}-${String(i + 1).padStart(2, "0")}`));
                       const monthly_ = cmpMode === "month";
                       let c, p, cLabel, pLabel, title, history = null;
@@ -4402,6 +4453,7 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
                             <div style={{ fontFamily: disp, fontSize: 17, fontWeight: 800, color: INK }}>{title}</div>
                             {arrow("\u203a", "Next", () => (monthly_ ? setCm(allocShiftMonth(cm, 1)) : setCy(cy + 1)))}
                           </div>
+                          <AllocChart cats={[{ label: "Expenses", alloc: c.expA, used: c.expU, color: "#0071E3" }, { label: "Savings", alloc: c.savA, used: 0, color: "#26A06A" }, { label: "Investments", alloc: c.invA, used: c.invU, color: "#16A34A" }, { label: "Total", alloc: c.alloc, used: c.used, color: "#8E8E93" }]} months={history} monthLabels={MS} />
                           <div style={{ display: "flex", alignItems: "center", gap: 6, paddingBottom: 6 }}>
                             <div style={{ flex: 1.1 }} />{hd(cLabel)}{hd(pLabel)}{hd("Change", 0.8)}
                           </div>
