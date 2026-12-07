@@ -6922,26 +6922,22 @@ function LifeTracker() {
     const pool = Object.keys(financeMonthly).filter((k) => k <= mk).reduce((sum, k) => sum + ((((financeMonthly[k] || {}).allocation || {}).saving) || []).filter((r) => String(r.name || "").toLowerCase() === "goals" || r.goalId).reduce((a, r) => a + (parseFloat(r.amount) || 0), 0), 0);
     const fg = goals.filter((g) => g.category === "finance");
     const committed = fg.filter((g) => g.done).reduce((a, g) => a + (Number(g.targetAmount) || 0), 0);
-    const active = fg.filter((g) => !g.done);
-    const savedTotal = active.reduce((a, g) => a + Math.min(Number(g.savedAmount) || 0, Number(g.targetAmount) || 0), 0);
-    const shortfall = active.reduce((a, g) => { const t = Number(g.targetAmount) || 0; return a + Math.max(0, t - Math.min(Number(g.savedAmount) || 0, t)); }, 0);
-    const rem0 = Math.max(0, pool - committed - savedTotal);
-    return { pool, used: committed + savedTotal + Math.min(rem0, shortfall) };
+    const activeTargets = fg.filter((g) => !g.done).reduce((a, g) => a + (Number(g.targetAmount) || 0), 0);
+    // Only allocated money counts: whatever is left after closed goals is shared across the open goals, up to their targets.
+    return { pool, used: committed + Math.min(Math.max(0, pool - committed), activeTargets) };
   };
   const financeAllocations = useMemo(() => {
     if (catTab !== "finance" && catTab !== "financegoals") return {};
     const map = {};
+    // Goals are funded only by money allocated to "Goals" in Monthly Allocation -> Savings, in goal order.
     let remaining = Math.max(0, financeBalanceAvailable);
     const ordered = [...categoryGoals].sort((a, b) => (a.sequence || 0) - (b.sequence || 0));
-    const savedTotal = ordered.filter((g) => !g.done).reduce((sum, g) => sum + Math.min(Number(g.savedAmount) || 0, Number(g.targetAmount) || 0), 0);
-    remaining = Math.max(0, remaining - savedTotal);
     ordered.forEach((g) => {
       const target = Number(g.targetAmount) || 0;
-      const saved = Math.min(Number(g.savedAmount) || 0, target);
       if (g.done) { map[g.id] = target; return; }
-      const extra = Math.min(Math.max(0, target - saved), remaining);
-      map[g.id] = saved + extra;
-      remaining -= extra;
+      const got = Math.min(target, remaining);
+      map[g.id] = got;
+      remaining -= got;
     });
     return map;
   }, [catTab, categoryGoals, financeBalanceAvailable]);
@@ -11844,7 +11840,7 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                   }
                   return (
                     <div key={g.id} ref={(el) => { goalCardRefs.current[g.id] = el; }}>
-                    <Card style={isFinanceGoalsTab && g.targetAmount > 0 ? { padding: 0, background: "transparent", boxShadow: "0 8px 22px rgba(37,99,235,0.22)", borderRadius: 26 } : undefined}>
+                    <Card style={isFinanceGoalsTab && g.targetAmount > 0 ? { padding: 14, borderRadius: 22 } : undefined}>
                       {!(isFinanceGoalsTab && g.targetAmount > 0) && (
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 6 }}>
                         <div style={{ flex: 1, minWidth: 0 }}>
@@ -11876,47 +11872,41 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                       )}
                       {isFinanceGoalsTab && g.targetAmount > 0 && (() => {
                         const ready = pct >= 100;
-                        const bg = g.done ? "linear-gradient(135deg,#6B7280,#9CA3AF)" : ready ? "linear-gradient(135deg,#15803D,#22C55E 65%,#4ADE80)" : "linear-gradient(135deg,#1D4ED8,#3B82F6 70%,#60A5FA)";
                         const shown = Math.min(100, Math.max(0, pct || 0));
-                        const R = 21, C = 2 * Math.PI * R;
-                        const glass = { width: 30, height: 30, borderRadius: 15, border: "none", background: "rgba(255,255,255,0.20)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", padding: 0 };
+                        const tone = g.done ? INK_FAINT : ready ? TEAL : BRASS;
+                        const toGo = Math.max(0, g.targetAmount - allocated);
                         return (
-                          <div style={{ position: "relative", overflow: "hidden", background: bg, color: "#fff", padding: "11px 14px 11px", borderRadius: 22 }}>
-                            <span style={{ position: "absolute", right: -30, top: -40, width: 100, height: 100, borderRadius: 50, background: "rgba(255,255,255,0.10)" }} />
-                            <span style={{ position: "absolute", right: 40, bottom: -50, width: 80, height: 80, borderRadius: 40, background: "rgba(255,255,255,0.07)" }} />
-                            <div style={{ position: "relative", display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
-                              <div style={{ minWidth: 0 }}>
-                                <span style={{ display: "inline-flex", alignItems: "center", gap: 5, background: "rgba(255,255,255,0.20)", borderRadius: 980, padding: "2px 8px", fontSize: 10.5, fontWeight: 800, letterSpacing: 0.3 }}><Target size={11} strokeWidth={2.6} />GOAL #{g.sequence || 0}</span>
-                                <div style={{ fontSize: 16, fontWeight: 800, fontFamily: disp, marginTop: 5, lineHeight: 1.2, textDecoration: g.done ? "line-through" : "none", wordBreak: "break-word" }}>{g.title}</div>
+                          <div>
+                            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
+                              <div style={{ minWidth: 0, flex: 1 }}>
+                                <div style={{ fontSize: 12, fontWeight: 650, color: INK_FAINT }}>Goal {g.sequence || 0}</div>
+                                <div style={{ fontSize: 16.5, fontWeight: 800, fontFamily: disp, color: g.done ? INK_FAINT : INK, marginTop: 2, lineHeight: 1.25, textDecoration: g.done ? "line-through" : "none", overflowWrap: "anywhere" }}>{g.title}</div>
                               </div>
-                              <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
-                                <button type="button" onClick={() => openEditGoal(g)} title="Edit goal" aria-label="Edit goal" style={glass}><Pencil size={14} /></button>
-                                <button type="button" onClick={() => deleteGoal(g.id)} title="Delete goal" aria-label="Delete goal" style={glass}><Trash2 size={14} /></button>
+                              <div style={{ display: "flex", flexShrink: 0 }}>
+                                <IconAction onClick={() => openEditGoal(g)} title="Edit goal"><Pencil size={15} /></IconAction>
+                                <IconAction onClick={() => deleteGoal(g.id)} title="Delete goal"><Trash2 size={15} /></IconAction>
                               </div>
                             </div>
-                            <div style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: 8 }}>
+                            <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10, marginTop: 12 }}>
                               <div style={{ minWidth: 0 }}>
-                                <div style={{ display: "flex", alignItems: "baseline", gap: 6, flexWrap: "wrap" }}><span style={{ fontFamily: mono, fontSize: fitPx(inr(allocated), 25, 17), fontWeight: 800, lineHeight: 1.05 }}>{inr(allocated)}</span><span style={{ fontSize: 12, opacity: 0.9 }}>saved of <span style={{ fontFamily: mono, fontWeight: 800 }}>{inr(g.targetAmount)}</span></span></div>
+                                <span style={{ fontFamily: mono, fontSize: fitPx(inr(allocated), 26, 17), fontWeight: 800, color: INK, letterSpacing: "-0.01em" }}>{inr(allocated)}</span>
+                                <span style={{ fontSize: 12.5, color: INK_DIM, marginLeft: 6 }}>of <b style={{ fontFamily: mono, color: INK }}>{inr(g.targetAmount)}</b></span>
                               </div>
-                              <div style={{ position: "relative", width: 50, height: 50, flexShrink: 0 }}>
-                                <svg width="50" height="50" viewBox="0 0 50 50" style={{ transform: "rotate(-90deg)" }}>
-                                  <circle cx="25" cy="25" r={R} fill="none" stroke="rgba(255,255,255,0.25)" strokeWidth="5" />
-                                  <circle cx="25" cy="25" r={R} fill="none" stroke="#fff" strokeWidth="5" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - shown / 100)} />
-                                </svg>
-                                <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: mono, fontSize: 11.5, fontWeight: 800 }}>{pct}%</div>
-                              </div>
+                              <span style={{ flexShrink: 0, fontFamily: mono, fontSize: 13, fontWeight: 800, color: tone, background: hexA(ready || g.done ? (g.done ? "#8E8E93" : "#22C55E") : BRASS_HEX, 0.14), borderRadius: 99, padding: "4px 10px" }}>{pct}%</span>
                             </div>
-                            <div style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: 8, paddingTop: 8, borderTop: "1px solid rgba(255,255,255,0.22)" }}>
-                              <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 700, minWidth: 0 }}>
-                                {(ready || g.done) && <Check size={14} strokeWidth={3} style={{ flexShrink: 0 }} />}
-                                <span>{g.done ? "Goal closed" : ready ? "Target reached" : `${inr(Math.max(0, g.targetAmount - allocated))} to go`}</span>
+                            <div style={{ marginTop: 10 }}><ProgressBar pct={shown} color={tone} /></div>
+                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: 12 }}>
+                              <div style={{ minWidth: 0, fontSize: 13, fontWeight: 700, color: g.done ? INK_FAINT : ready ? TEAL : INK_DIM, display: "flex", alignItems: "center", gap: 6 }}>
+                                {(ready || g.done) && <Check size={15} strokeWidth={3} style={{ flexShrink: 0 }} />}
+                                <span style={{ overflowWrap: "anywhere" }}>{g.done ? "Goal closed" : ready ? "Target reached" : `${inr(toGo)} to go`}</span>
                               </div>
                               {g.done ? (
-                                <button type="button" onClick={() => toggleGoalDone(g.id)} style={{ flexShrink: 0, border: "none", borderRadius: 980, padding: "6px 14px", fontSize: 12.5, fontWeight: 800, fontFamily: "inherit", cursor: "pointer", background: "rgba(255,255,255,0.25)", color: "#fff" }}>Reopen</button>
+                                <button type="button" onClick={() => toggleGoalDone(g.id)} style={{ flexShrink: 0, border: `1px solid ${LINE}`, borderRadius: 980, padding: "8px 16px", fontSize: 13, fontWeight: 750, fontFamily: "inherit", cursor: "pointer", background: "transparent", color: INK }}>Reopen</button>
                               ) : (
-                                <button type="button" disabled={!ready} onClick={() => ready && toggleGoalDone(g.id)} style={{ flexShrink: 0, border: "none", borderRadius: 980, padding: "6px 14px", fontSize: 12.5, fontWeight: 800, fontFamily: "inherit", cursor: ready ? "pointer" : "default", background: ready ? "#fff" : "rgba(255,255,255,0.20)", color: ready ? "#15803D" : "rgba(255,255,255,0.7)", boxShadow: ready ? "0 4px 14px rgba(0,0,0,0.18)" : "none" }}>Close goal</button>
+                                <button type="button" disabled={!ready} onClick={() => ready && toggleGoalDone(g.id)} style={{ flexShrink: 0, border: "none", borderRadius: 980, padding: "8px 16px", fontSize: 13, fontWeight: 750, fontFamily: "inherit", cursor: ready ? "pointer" : "default", background: ready ? TEAL : PANEL_2, color: ready ? "#fff" : INK_FAINT }}>Close goal</button>
                               )}
                             </div>
+                            {!ready && !g.done && allocated <= 0 && <div style={{ fontSize: 12, color: INK_FAINT, marginTop: 10, lineHeight: 1.4 }}>Allocate money to Goals in Monthly Allocation → Savings to fill this goal.</div>}
                           </div>
                         );
                       })()}
