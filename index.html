@@ -4069,7 +4069,7 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
   };
   const rowDone = (r) => { const st = rowStat(r); return st.tracked && st.a > 0 && st.u >= st.a; };
   const doneRows = rows.filter(rowDone);
-  const activeRows = rows; // fully used rows stay listed too, so they can still be edited or deleted
+  const activeRows = rows.filter((r) => !rowDone(r));
   useEffect(() => {
     // The round "+" button (same one Finance Goals uses) sends this event.
     const h = () => { if (tab === "summary") { setTab("expense"); setAdding(true); } else setAdding((v) => !v); setHistOpen(false); };
@@ -4077,6 +4077,46 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
     return () => window.removeEventListener("lt-alloc-add", h);
   }, [tab]);
   useEffect(() => { if (adding && addRef.current && addRef.current.scrollIntoView) { try { addRef.current.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) {} } }, [adding]);
+  const renderDel = (r) => {
+    if (delId !== r.id) return null;
+    const a = parseFloat(r.amount) || 0;
+    return (
+                    <div style={{ marginTop: 8, padding: "10px 12px", borderRadius: 14, background: "rgba(255,59,48,0.09)" }}>
+                      <div style={{ fontSize: 13, color: INK, lineHeight: 1.4, overflowWrap: "anywhere" }}>Delete <b>{r.name}</b> from {allocMonthName(mk)}? Its {inr(a)} goes back to unallocated. Your logged expenses are not affected.</div>
+                      <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+                        <button type="button" onClick={() => setDelId(null)} style={{ flex: 1, border: `1px solid ${LINE}`, background: PANEL, color: INK, borderRadius: 12, padding: "9px 0", fontSize: 13.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>Keep</button>
+                        <button type="button" onClick={() => delRow(r.id)} style={{ flex: 1, border: "none", background: CORAL, color: "#fff", borderRadius: 12, padding: "9px 0", fontSize: 13.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>Delete</button>
+                      </div>
+                    </div>
+                      );
+  };
+  const renderEdit = (r) => {
+    if (editId !== r.id) return null;
+                    const locked = kind === "saving" && (isInv(r) || isGoal(r)); // these are matched by name, so renaming would break tracking
+                    const subs = DAILY_EXPENSE_GROUPS[editGroup] || [];
+                    const lab = (t) => <div style={{ fontSize: 12, color: INK_FAINT, fontWeight: 650, marginBottom: 5 }}>{t}</div>;
+                    return (
+                      <div style={{ marginTop: 8, padding: 12, borderRadius: 16, background: PANEL_2, display: "flex", flexDirection: "column", gap: 10 }}>
+                        <div style={{ fontSize: 14, fontWeight: 750, color: INK, fontFamily: disp }}>Edit {kind === "saving" ? "saving" : "expense"} allocation</div>
+                        {kind === "expense" && editGroup ? (
+                          <>
+                            <div>{lab("Category")}<Select value={editGroup} onChange={(e) => { const g = e.target.value; setEditGroup(g); setEditName((DAILY_EXPENSE_GROUPS[g] || [])[0] || ""); setEditErr(""); }} style={{ background: PANEL }}>{expGroupKeys.map((g) => <option key={g} value={g}>{g}</option>)}</Select></div>
+                            <div>{lab("Item")}<Select value={subs.includes(editName) ? editName : ""} onChange={(e) => { setEditName(e.target.value); setEditErr(""); }} style={{ background: PANEL }}>{!subs.includes(editName) && <option value="">{editName || "Choose item"}</option>}{subs.map((o) => <option key={o} value={o}>{o}</option>)}</Select></div>
+                          </>
+                        ) : locked ? (
+                          <div style={{ fontSize: 12.5, color: INK_FAINT, lineHeight: 1.4 }}>{r.name} is tracked automatically, so only the amount can change.</div>
+                        ) : (
+                          <div>{lab("Name")}<TextField value={editName} onChange={(e) => { setEditName(e.target.value); setEditErr(""); }} style={{ background: PANEL }} /></div>
+                        )}
+                        <div>{lab("Amount")}<TextField type="number" inputMode="decimal" placeholder="0" value={editAmt} onChange={(e) => setEditAmt(e.target.value)} style={{ background: PANEL, fontFamily: mono, fontWeight: 700 }} /></div>
+                        {editErr && <div style={{ fontSize: 12.5, color: CORAL, fontWeight: 650 }}>{editErr}</div>}
+                        <div style={{ display: "flex", gap: 8 }}>
+                          <button type="button" onClick={() => { setEditId(null); setEditErr(""); }} style={{ flex: 1, border: `1px solid ${LINE}`, background: PANEL, color: INK, borderRadius: 12, padding: "10px 0", fontSize: 14, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>Cancel</button>
+                          <button type="button" onClick={saveEdit} style={{ flex: 1.4, border: "none", background: BRASS, color: "#fff", borderRadius: 12, padding: "10px 0", fontSize: 14, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>Save changes</button>
+                        </div>
+                      </div>
+                    );
+                    };
   const addHeader = (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
       <div style={{ fontSize: 12.5, fontWeight: 800, color: INK }}>{kind === "saving" ? "Add saving allocation" : "Add expense allocation"}</div>
@@ -4148,7 +4188,7 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
         <Card style={{ padding: 12, borderRadius: 20 }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 0 }}>
             <div style={{ fontSize: 11.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase" }}>{allocMonthName(mk)} {mk.slice(0, 4)}</div>
-            {histKeys.length > 0 && (
+            {(histKeys.length > 0 || doneRows.length > 0) && (
               <button type="button" onClick={() => setHistOpen((v) => !v)} title={histOpen ? "Hide history" : "View history"} aria-label={histOpen ? "Hide history" : "View history"} style={{ display: "flex", alignItems: "center", gap: 5, flexShrink: 0, background: histOpen ? PANEL_2 : "transparent", border: `1px solid ${histOpen ? TEAL : LINE}`, color: histOpen ? TEAL : INK_DIM, borderRadius: 980, padding: "6px 12px", fontSize: 13.5, cursor: "pointer", fontWeight: 700, fontFamily: "inherit" }}>
                 <History size={15} /> <span>History</span>
               </button>
@@ -4183,56 +4223,44 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
                       <IconAction onClick={() => { setEditId(null); setDelId(delId === r.id ? null : r.id); }} title="Delete"><Trash2 size={15} /></IconAction>
                     </div>
                   </div>
-                  {delId === r.id && (
-                    <div style={{ marginTop: 8, padding: "10px 12px", borderRadius: 14, background: "rgba(255,59,48,0.09)" }}>
-                      <div style={{ fontSize: 13, color: INK, lineHeight: 1.4, overflowWrap: "anywhere" }}>Delete <b>{r.name}</b> from {allocMonthName(mk)}? Its {inr(a)} goes back to unallocated. Your logged expenses are not affected.</div>
-                      <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-                        <button type="button" onClick={() => setDelId(null)} style={{ flex: 1, border: `1px solid ${LINE}`, background: PANEL, color: INK, borderRadius: 12, padding: "9px 0", fontSize: 13.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>Keep</button>
-                        <button type="button" onClick={() => delRow(r.id)} style={{ flex: 1, border: "none", background: CORAL, color: "#fff", borderRadius: 12, padding: "9px 0", fontSize: 13.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>Delete</button>
-                      </div>
-                    </div>
-                  )}
-                  {editId === r.id && (() => {
-                    const locked = kind === "saving" && (isInv(r) || isGoal(r)); // these are matched by name, so renaming would break tracking
-                    const subs = DAILY_EXPENSE_GROUPS[editGroup] || [];
-                    const lab = (t) => <div style={{ fontSize: 12, color: INK_FAINT, fontWeight: 650, marginBottom: 5 }}>{t}</div>;
-                    return (
-                      <div style={{ marginTop: 8, padding: 12, borderRadius: 16, background: PANEL_2, display: "flex", flexDirection: "column", gap: 10 }}>
-                        <div style={{ fontSize: 14, fontWeight: 750, color: INK, fontFamily: disp }}>Edit {kind === "saving" ? "saving" : "expense"} allocation</div>
-                        {kind === "expense" && editGroup ? (
-                          <>
-                            <div>{lab("Category")}<Select value={editGroup} onChange={(e) => { const g = e.target.value; setEditGroup(g); setEditName((DAILY_EXPENSE_GROUPS[g] || [])[0] || ""); setEditErr(""); }} style={{ background: PANEL }}>{expGroupKeys.map((g) => <option key={g} value={g}>{g}</option>)}</Select></div>
-                            <div>{lab("Item")}<Select value={subs.includes(editName) ? editName : ""} onChange={(e) => { setEditName(e.target.value); setEditErr(""); }} style={{ background: PANEL }}>{!subs.includes(editName) && <option value="">{editName || "Choose item"}</option>}{subs.map((o) => <option key={o} value={o}>{o}</option>)}</Select></div>
-                          </>
-                        ) : locked ? (
-                          <div style={{ fontSize: 12.5, color: INK_FAINT, lineHeight: 1.4 }}>{r.name} is tracked automatically, so only the amount can change.</div>
-                        ) : (
-                          <div>{lab("Name")}<TextField value={editName} onChange={(e) => { setEditName(e.target.value); setEditErr(""); }} style={{ background: PANEL }} /></div>
-                        )}
-                        <div>{lab("Amount")}<TextField type="number" inputMode="decimal" placeholder="0" value={editAmt} onChange={(e) => setEditAmt(e.target.value)} style={{ background: PANEL, fontFamily: mono, fontWeight: 700 }} /></div>
-                        {editErr && <div style={{ fontSize: 12.5, color: CORAL, fontWeight: 650 }}>{editErr}</div>}
-                        <div style={{ display: "flex", gap: 8 }}>
-                          <button type="button" onClick={() => { setEditId(null); setEditErr(""); }} style={{ flex: 1, border: `1px solid ${LINE}`, background: PANEL, color: INK, borderRadius: 12, padding: "10px 0", fontSize: 14, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>Cancel</button>
-                          <button type="button" onClick={saveEdit} style={{ flex: 1.4, border: "none", background: BRASS, color: "#fff", borderRadius: 12, padding: "10px 0", fontSize: 14, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>Save changes</button>
-                        </div>
-                      </div>
-                    );
-                  })()}
+                  {renderDel(r)}
+                  {renderEdit(r)}
                   {sp !== undefined && a > 0 && <div style={{ marginTop: 6 }}><ProgressBar pct={(sp / a) * 100} color={sp > a ? CORAL : accent} /></div>}
                 </div>
               );
             })}
             {activeRows.length === 0 && (
               <div style={{ borderTop: `1px solid ${LINE}`, padding: "18px 0 6px", textAlign: "center", color: INK_FAINT, fontSize: 13.5 }}>
-                Nothing allocated yet. Tap the + button to add.
+                {doneRows.length > 0 ? "Everything allocated is fully used. Open History to edit or delete it." : "Nothing allocated yet. Tap the + button to add."}
                 {canCopy && <div style={{ marginTop: 10 }}><button type="button" onClick={copyPrev} style={{ border: `1px solid ${LINE}`, background: "transparent", color: BRASS, borderRadius: 980, padding: "8px 14px", fontSize: 13, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>Copy from {allocMonthName(allocShiftMonth(mk, -1))}</button></div>}
               </div>
             )}
           </div>
 
-          {histOpen && histKeys.length > 0 && (
+          {histOpen && (histKeys.length > 0 || doneRows.length > 0) && (
             <div style={{ marginTop: 12, paddingTop: 12, borderTop: `1px solid ${LINE}` }}>
               <div style={{ fontSize: 11.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase", marginBottom: 4 }}>{kind === "saving" ? "Saving history" : "Expense history"}</div>
+              {doneRows.length > 0 && (
+                <div style={{ padding: "10px 0", borderTop: `1px solid ${LINE}` }}>
+                  <div style={{ fontSize: 14.5, fontWeight: 800, color: INK }}>{allocMonthName(mk)} {mk.slice(0, 4)} <span style={{ fontSize: 12, fontWeight: 700, color: TEAL }}>{"\u00b7"} fully used</span></div>
+                  <div style={{ marginTop: 6, display: "flex", flexDirection: "column", gap: 6 }}>
+                    {doneRows.map((r) => { const st = rowStat(r); return (
+                      <div key={r.id}>
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, fontSize: 13, color: INK_DIM }}>
+                          <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{r.name}{r.group ? <span style={{ color: INK_FAINT }}> {"\u00b7"} {r.group}</span> : null}</span>
+                          <span style={{ display: "flex", alignItems: "center", gap: 2, flexShrink: 0 }}>
+                            <span style={{ fontFamily: mono, fontWeight: 700, color: INK, whiteSpace: "nowrap" }}>{inrC(st.a)}<span style={{ color: INK_FAINT, fontWeight: 600 }}> / {inrC(st.u)}</span></span>
+                            <IconAction onClick={() => (editId === r.id ? setEditId(null) : openEdit(r))} title="Edit"><Pencil size={15} /></IconAction>
+                            <IconAction onClick={() => { setEditId(null); setDelId(delId === r.id ? null : r.id); }} title="Delete"><Trash2 size={15} /></IconAction>
+                          </span>
+                        </div>
+                        {renderDel(r)}
+                        {renderEdit(r)}
+                      </div>
+                    ); })}
+                  </div>
+                </div>
+              )}
               {histKeys.slice(0, histCount).map((hk) => {
                 const hRows = ((((monthly[hk] || {}).allocation || {})[kind]) || []).filter((r) => (parseFloat(r.amount) || 0) > 0);
                 const hSp = kind === "expense" ? spentByGroup(hk) : null;
@@ -4305,14 +4333,14 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
           <div ref={addRef} style={{ marginTop: 10, paddingTop: 10, borderTop: `1px solid ${LINE}`, scrollMarginTop: 80 }}>
             {addHeader}
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-              {ALLOC_PRESETS[kind].filter((n) => !taken.has(n.toLowerCase())).map((n) => <ChipButton key={n} label={n} icon={Plus} onClick={() => addRow(n, "")} />)}
-              <ChipButton label="Add" icon={Plus} active={savMode === "add"} onClick={() => setSavMode(savMode === "add" ? null : "add")} />
+              {ALLOC_PRESETS[kind].map((n) => <ChipButton key={n} label={n} icon={Plus} active={savMode === "add" && newName === n} onClick={() => { setNewName(n); setSavMode("add"); }} />)}
+              <ChipButton label="Other" icon={Plus} active={savMode === "add" && !ALLOC_PRESETS[kind].includes(newName)} onClick={() => { setNewName(""); setSavMode("add"); }} />
             </div>
             {savMode === "add" && (
               <div style={{ display: "flex", gap: 6, marginTop: 12 }}>
                 <TextField placeholder="Name" value={newName} onChange={(e) => setNewName(e.target.value)} style={{ flex: 1.4 }} />
                 <TextField type="number" inputMode="decimal" placeholder="Amount" value={newAmt} onChange={(e) => setNewAmt(e.target.value)} style={{ flex: 1, fontFamily: mono }} />
-                <button type="button" onClick={() => { addRow(newName, newAmt); setNewName(""); setNewAmt(""); }} disabled={!newName.trim()} aria-label="Add" style={{ width: 44, flexShrink: 0, border: "none", borderRadius: 12, background: newName.trim() ? BRASS : PANEL_2, color: newName.trim() ? "#fff" : INK_FAINT, display: "flex", alignItems: "center", justifyContent: "center", cursor: newName.trim() ? "pointer" : "default" }}><Check size={20} /></button>
+                <button type="button" onClick={() => { addRow(newName, newAmt); setNewName(""); setNewAmt(""); }} disabled={!newName.trim()} aria-label="Save allocation" style={{ width: 44, flexShrink: 0, border: "none", borderRadius: 12, background: newName.trim() ? BRASS : PANEL_2, color: newName.trim() ? "#fff" : INK_FAINT, display: "flex", alignItems: "center", justifyContent: "center", cursor: newName.trim() ? "pointer" : "default" }}><Check size={20} /></button>
               </div>
             )}
           </div>
