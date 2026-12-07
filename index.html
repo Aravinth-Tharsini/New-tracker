@@ -7847,7 +7847,25 @@ frequency: myDayFormFreq, monthDay: myDayFormFreq === "Monthly" ? (parseInt(myDa
     });
     closeItemForm();
   };
-  const deleteItem = (id) => setDailyItems((prev) => prev.filter((i) => i.id !== id));
+  // Deleting a routine also clears everything already scheduled for it (pending + snoozed alarms, delivered notifications, a ringing alarm).
+  const purgeItemReminders = async (item) => {
+    if (!item) return;
+    const LN = nativeLN(), AR = nativeAR();
+    try {
+      const raw = JSON.parse(localStorage.getItem("lt-snz-groups") || "[]");
+      const keep = [];
+      for (const g of raw) { if (g.itemId === item.id) { if (AR) { try { await AR.schedule({ group: g.group, items: [] }); } catch (e) {} } } else keep.push(g); }
+      localStorage.setItem("lt-snz-groups", JSON.stringify(keep));
+    } catch (e) {}
+    try { if (AR) { const r = await AR.getRinging(); if (r && r.ringing && (r.itemId === item.id || r.title === item.name)) stopNativeRing(); } } catch (e) {}
+    if (LN) {
+      const match = (n) => (n.extra && n.extra.itemId === item.id) || (n.extra && n.extra.kind === "daily" && n.title === item.name);
+      try { const p = await LN.getPending(); const ids = ((p && p.notifications) || []).filter(match).map((n) => ({ id: n.id })); if (ids.length) await LN.cancel({ notifications: ids }); } catch (e) {}
+      try { const d = await LN.getDeliveredNotifications(); const ids = ((d && d.notifications) || []).filter(match).map((n) => ({ id: n.id })); if (ids.length && LN.removeDeliveredNotifications) await LN.removeDeliveredNotifications({ notifications: ids }); } catch (e) {}
+    }
+    setAlarmScreen((cur) => (cur && cur.kind === "daily" && (cur.itemId === item.id || cur.title === item.name) ? null : cur));
+  };
+  const deleteItem = (id) => { const it = dailyItems.find((i) => i.id === id); setDailyItems((prev) => prev.filter((i) => i.id !== id)); purgeItemReminders(it); };
   const moveItem = (id, dir) => {
     setDailyItems((prev) => {
       const idx = prev.findIndex((i) => i.id === id); const swap = idx + dir;
@@ -8082,7 +8100,8 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
     } catch (e) {}
     const LN = nativeLN(), ARs = nativeAR();
     if (ARs && notifModeRef.current === "on") {
-      try { const sid = 700000 + (Date.now() % 100000); await ARs.schedule({ group: "snz" + sid, items: [{ id: sid, at: atMs, title: a.title, body: a.body, kind: a.kind || "", itemId: a.itemId || "", key: "" }] }); } catch (e) {}
+      try { const sid = 700000 + (Date.now() % 100000); await ARs.schedule({ group: "snz" + sid, items: [{ id: sid, at: atMs, title: a.title, body: a.body, kind: a.kind || "", itemId: a.itemId || "", key: "" }] });
+        try { const g = JSON.parse(localStorage.getItem("lt-snz-groups") || "[]").filter((x) => x.at > Date.now() - 86400000); g.push({ group: "snz" + sid, itemId: a.itemId || "", at: atMs }); localStorage.setItem("lt-snz-groups", JSON.stringify(g)); } catch (e2) {} } catch (e) {}
     } else if (LN) {
       await ackNativeAlarm(a.title, a.nid);
       try {
@@ -8130,7 +8149,7 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
   };
   alarmDoneRef.current = (kind, id) => {
     if (!id) return false;
-    if (kind === "daily") { const r = field(id); return r.status === "done" || r.status === "skipped"; }
+    if (kind === "daily") { if (!dailyItems.some((x) => x.id === id)) return true; const r = field(id); return r.status === "done" || r.status === "skipped"; }
     if (kind === "trips") { const t = travelPlans.find((x) => x.id === id); return !t || t.completed || t.dismissed; }
     if (kind === "plans") { const e = myDayEvents.find((x) => x.id === id); return !e || e.completed || e.dismissed; }
     return false;
