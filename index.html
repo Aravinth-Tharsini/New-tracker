@@ -11840,7 +11840,7 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                   }
                   return (
                     <div key={g.id} ref={(el) => { goalCardRefs.current[g.id] = el; }}>
-                    <Card style={isFinanceGoalsTab && g.targetAmount > 0 ? { padding: 14, borderRadius: 22 } : undefined}>
+                    <Card style={isFinanceGoalsTab && g.targetAmount > 0 ? { padding: "11px 14px 10px", borderRadius: 20 } : undefined}>
                       {!(isFinanceGoalsTab && g.targetAmount > 0) && (
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 6 }}>
                         <div style={{ flex: 1, minWidth: 0 }}>
@@ -11875,38 +11875,32 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                         const shown = Math.min(100, Math.max(0, pct || 0));
                         const tone = g.done ? INK_FAINT : ready ? TEAL : BRASS;
                         const toGo = Math.max(0, g.targetAmount - allocated);
+                        const mini = { width: 28, height: 28 };
                         return (
                           <div>
-                            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
-                              <div style={{ minWidth: 0, flex: 1 }}>
-                                <div style={{ fontSize: 12, fontWeight: 650, color: INK_FAINT }}>Goal {g.sequence || 0}</div>
-                                <div style={{ fontSize: 16.5, fontWeight: 800, fontFamily: disp, color: g.done ? INK_FAINT : INK, marginTop: 2, lineHeight: 1.25, textDecoration: g.done ? "line-through" : "none", overflowWrap: "anywhere" }}>{g.title}</div>
-                              </div>
+                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                              <div style={{ minWidth: 0, flex: 1, fontSize: 15, fontWeight: 800, fontFamily: disp, color: g.done ? INK_FAINT : INK, lineHeight: 1.25, textDecoration: g.done ? "line-through" : "none", overflowWrap: "anywhere" }}>{g.title}</div>
                               <div style={{ display: "flex", flexShrink: 0 }}>
-                                <IconAction onClick={() => openEditGoal(g)} title="Edit goal"><Pencil size={15} /></IconAction>
-                                <IconAction onClick={() => deleteGoal(g.id)} title="Delete goal"><Trash2 size={15} /></IconAction>
+                                <IconAction onClick={() => openEditGoal(g)} title="Edit goal" style={mini}><Pencil size={14} /></IconAction>
+                                <IconAction onClick={() => deleteGoal(g.id)} title="Delete goal" style={mini}><Trash2 size={14} /></IconAction>
                               </div>
                             </div>
-                            <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10, marginTop: 12 }}>
+                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: 6 }}>
                               <div style={{ minWidth: 0 }}>
-                                <span style={{ fontFamily: mono, fontSize: fitPx(inr(allocated), 26, 17), fontWeight: 800, color: INK, letterSpacing: "-0.01em" }}>{inr(allocated)}</span>
-                                <span style={{ fontSize: 12.5, color: INK_DIM, marginLeft: 6 }}>of <b style={{ fontFamily: mono, color: INK }}>{inr(g.targetAmount)}</b></span>
+                                <span style={{ fontFamily: mono, fontSize: fitPx(inr(allocated), 21, 16), fontWeight: 800, color: INK }}>{inr(allocated)}</span>
+                                <span style={{ fontSize: 12.5, color: INK_DIM, marginLeft: 5 }}>of <b style={{ fontFamily: mono, color: INK_DIM }}>{inr(g.targetAmount)}</b></span>
                               </div>
-                              <span style={{ flexShrink: 0, fontFamily: mono, fontSize: 13, fontWeight: 800, color: tone, background: hexA(ready || g.done ? (g.done ? "#8E8E93" : "#22C55E") : BRASS_HEX, 0.14), borderRadius: 99, padding: "4px 10px" }}>{pct}%</span>
+                              <span style={{ flexShrink: 0, fontFamily: mono, fontSize: 12, fontWeight: 800, color: tone, background: hexA(g.done ? "#8E8E93" : ready ? "#22C55E" : BRASS_HEX, 0.14), borderRadius: 99, padding: "3px 9px" }}>{pct}%</span>
                             </div>
-                            <div style={{ marginTop: 10 }}><ProgressBar pct={shown} color={tone} /></div>
-                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: 12 }}>
-                              <div style={{ minWidth: 0, fontSize: 13, fontWeight: 700, color: g.done ? INK_FAINT : ready ? TEAL : INK_DIM, display: "flex", alignItems: "center", gap: 6 }}>
-                                {(ready || g.done) && <Check size={15} strokeWidth={3} style={{ flexShrink: 0 }} />}
-                                <span style={{ overflowWrap: "anywhere" }}>{g.done ? "Goal closed" : ready ? "Target reached" : `${inr(toGo)} to go`}</span>
-                              </div>
+                            <div style={{ marginTop: 8 }}><ProgressBar pct={shown} color={tone} /></div>
+                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: 7, minHeight: 20 }}>
+                              <span style={{ fontSize: 12.5, fontWeight: 650, color: g.done ? INK_FAINT : ready ? TEAL : INK_DIM }}>{g.done ? "Closed" : ready ? "Target reached" : `${inr(toGo)} to go`}</span>
                               {g.done ? (
-                                <button type="button" onClick={() => toggleGoalDone(g.id)} style={{ flexShrink: 0, border: `1px solid ${LINE}`, borderRadius: 980, padding: "8px 16px", fontSize: 13, fontWeight: 750, fontFamily: "inherit", cursor: "pointer", background: "transparent", color: INK }}>Reopen</button>
-                              ) : (
-                                <button type="button" disabled={!ready} onClick={() => ready && toggleGoalDone(g.id)} style={{ flexShrink: 0, border: "none", borderRadius: 980, padding: "8px 16px", fontSize: 13, fontWeight: 750, fontFamily: "inherit", cursor: ready ? "pointer" : "default", background: ready ? TEAL : PANEL_2, color: ready ? "#fff" : INK_FAINT }}>Close goal</button>
-                              )}
+                                <button type="button" onClick={() => toggleGoalDone(g.id)} style={{ flexShrink: 0, border: `1px solid ${LINE}`, borderRadius: 980, padding: "5px 13px", fontSize: 12.5, fontWeight: 750, fontFamily: "inherit", cursor: "pointer", background: "transparent", color: INK }}>Reopen</button>
+                              ) : ready ? (
+                                <button type="button" onClick={() => toggleGoalDone(g.id)} style={{ flexShrink: 0, border: "none", borderRadius: 980, padding: "5px 13px", fontSize: 12.5, fontWeight: 750, fontFamily: "inherit", cursor: "pointer", background: TEAL, color: "#fff" }}>Close goal</button>
+                              ) : null}
                             </div>
-                            {!ready && !g.done && allocated <= 0 && <div style={{ fontSize: 12, color: INK_FAINT, marginTop: 10, lineHeight: 1.4 }}>Allocate money to Goals in Monthly Allocation → Savings to fill this goal.</div>}
                           </div>
                         );
                       })()}
