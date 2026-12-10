@@ -11167,7 +11167,7 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                             <ChevronDown size={16} style={{ transform: showAdjHistory ? "rotate(180deg)" : "none", transition: "transform .2s" }} />
                           </span>
                         </button>
-                        {showAdjHistory && adjList.map((
+                        {showAdjHistory && adjList.map((a) => (
                           <div key={a.id} style={{ display: "flex", alignItems: "center", gap: 8, background: PANEL_2, borderRadius: 12, padding: "7px 10px" }}>
                             <div style={{ flex: 1, minWidth: 0 }}>
                               <div style={{ fontSize: 13, color: INK, fontWeight: 600, ...ell }}>{(a.method === "online" ? "Online" : "Cash") + (a.note ? " · " + a.note : "")}</div>
