@@ -4161,7 +4161,7 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
               {nav(1, "Next month", ChevronRight)}
             </div>
             <div style={{ marginTop: 14 }}>
-              <div style={{ fontSize: 12.5, color: INK_DIM, fontWeight: 650 }}>Available to allocate</div>
+              <div style={{ fontSize: 12.5, color: INK_DIM, fontWeight: 650 }}>Money to plan this month</div>
               <div style={{ fontFamily: mono, fontSize: fitPx(inr(budget), 32, 20), fontWeight: 800, color: INK, letterSpacing: "-0.02em", lineHeight: 1.1, marginTop: 3, overflowWrap: "anywhere" }}>{inr(budget)}</div>
             </div>
             <div style={{ display: "flex", height: 10, borderRadius: 99, overflow: "hidden", background: PANEL_2, marginTop: 12 }}>
@@ -4171,8 +4171,8 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", marginTop: 8 }}>{dot(BRASS, "Expenses", eTotal)}{dot(TEAL, "Savings", sTotal)}</div>
             <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-              {tileBox("Allocated", inr(allocated), `${aPct}% of available`, BRASS, "rgba(0,113,227,0.09)")}
-              {tileBox(over ? "Over by" : "Still free", inr(Math.abs(remaining)), over ? "Reduce an allocation" : `${Math.abs(budget > 0 ? 100 - aPct : 0)}% unallocated`, over ? CORAL : TEAL, over ? "rgba(255,59,48,0.09)" : "rgba(38,160,106,0.10)")}
+              {tileBox("Planned", inr(allocated), `${aPct}% of your money`, BRASS, "rgba(0,113,227,0.09)")}
+              {tileBox(over ? "Over by" : "Left to plan", inr(Math.abs(remaining)), over ? "Reduce a plan below" : `${Math.abs(budget > 0 ? 100 - aPct : 0)}% not planned yet`, over ? CORAL : TEAL, over ? "rgba(255,59,48,0.09)" : "rgba(38,160,106,0.10)")}
             </div>
             {budget <= 0 && <div style={{ fontSize: 12, color: INK_FAINT, marginTop: 10, lineHeight: 1.4 }}>Add money in Finance → Monthly budget to start allocating.</div>}
           </Card>
@@ -4208,13 +4208,11 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
                     {RIcon ? <div style={{ width: 34, height: 34, borderRadius: 11, background: hexA(rColor, LT_DARK ? 0.22 : 0.13), display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><RIcon size={16} color={rColor} strokeWidth={2.2} /></div> : null}
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 14.5, fontWeight: 700, color: INK, lineHeight: 1.25, overflowWrap: "anywhere" }}>{r.name}</div>
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: "2px 8px", fontSize: 11.5, color: INK_FAINT, marginTop: 2 }}>
-                        {rowDone(r) ? <span style={{ color: TEAL, fontWeight: 700 }}>Fully used</span> : null}
-                        {r.group ? <span>{r.group}</span> : null}
-                        {r.goalId ? <span>Financial goal</span> : null}
-                        <span>{budget > 0 ? `${pctOf(a)}% of available` : "No budget yet"}</span>
-                        {sp !== undefined ? <span>Spent {inrC(sp)}</span> : null}
-                        {st.tracked ? <span style={{ color: st.a - st.u < 0 ? CORAL : TEAL, fontWeight: 700 }}>{st.a - st.u < 0 ? `Over ${inrC(st.u - st.a)}` : `${inrC(st.a - st.u)} left`}</span> : null}
+                      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 6px", marginTop: 4 }}>
+                        {rowDone(r) ? <span style={{ fontSize: 11, fontWeight: 700, color: TEAL, background: "rgba(38,160,106,0.12)", borderRadius: 99, padding: "2px 8px" }}>Fully used</span> : null}
+                        {r.group ? <span style={{ fontSize: 11, fontWeight: 700, color: rColor, background: hexA(rColor, LT_DARK ? 0.22 : 0.12), borderRadius: 99, padding: "2px 8px" }}>{r.group}</span> : null}
+                        {r.goalId ? <span style={{ fontSize: 11, fontWeight: 700, color: INK_DIM, background: PANEL_2, borderRadius: 99, padding: "2px 8px" }}>Financial goal</span> : null}
+                        <span style={{ fontSize: 11, color: INK_FAINT }}>{budget > 0 ? `${pctOf(a)}% of your money` : "No budget yet"}</span>
                       </div>
                     </div>
                     <div style={{ fontFamily: mono, fontSize: 14.5, fontWeight: 800, color: INK, flexShrink: 0, textAlign: "right" }}>{inr(a)}</div>
@@ -4225,7 +4223,15 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
                   </div>
                   {renderDel(r)}
                   {renderEdit(r)}
-                  {sp !== undefined && a > 0 && <div style={{ marginTop: 6 }}><ProgressBar pct={(sp / a) * 100} color={sp > a ? CORAL : accent} /></div>}
+                  {(sp !== undefined || st.tracked) && a > 0 && (
+                    <div style={{ marginTop: 8 }}>
+                      {sp !== undefined && <ProgressBar pct={(sp / a) * 100} color={sp > a ? CORAL : accent} />}
+                      <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12, marginTop: 5 }}>
+                        <span style={{ color: INK_DIM, fontWeight: 600 }}>{sp !== undefined ? `Spent ${inrC(sp)} of ${inrC(a)}` : ""}</span>
+                        {st.tracked ? <span style={{ color: st.a - st.u < 0 ? CORAL : TEAL, fontWeight: 800 }}>{st.a - st.u < 0 ? `Over by ${inrC(st.u - st.a)}` : `${inrC(st.a - st.u)} left`}</span> : null}
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -4380,12 +4386,17 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
         const num = (v, color, bold) => <div style={{ flex: 1, minWidth: 0, textAlign: "right", fontFamily: mono, fontSize: 13, fontWeight: bold ? 800 : 700, color, whiteSpace: "nowrap" }}>{inrC(v)}</div>;
         const remColor = (v) => (v < 0 ? CORAL : TEAL);
         const sumRow = (label, color, a, u, l, bold) => (
-          <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "9px 0", borderTop: `1px solid ${LINE}` }}>
-            <div style={{ flex: 1.15, minWidth: 0, display: "flex", alignItems: "center", gap: 7 }}>
-              <span style={{ width: 9, height: 9, borderRadius: 5, background: color, flexShrink: 0 }} />
-              <span style={{ fontSize: 14, fontWeight: bold ? 800 : 650, color: INK, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</span>
+          <div style={{ padding: "11px 0", borderTop: `1px solid ${LINE}` }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span style={{ width: 10, height: 10, borderRadius: 5, background: color, flexShrink: 0 }} />
+              <span style={{ flex: 1, minWidth: 0, fontSize: bold ? 15 : 14.5, fontWeight: bold ? 800 : 700, color: INK }}>{label}</span>
+              <span style={{ fontFamily: mono, fontSize: 15, fontWeight: 800, color: remColor(l), whiteSpace: "nowrap" }}>{inrC(Math.abs(l))}<span style={{ fontFamily: "inherit", fontSize: 11.5, fontWeight: 700 }}> {l < 0 ? "over" : "left"}</span></span>
             </div>
-            {num(a, INK, bold)}{num(u, INK_DIM, bold)}{num(Math.abs(l), remColor(l), bold)}
+            {a > 0 && <div style={{ marginTop: 7 }}><ProgressBar pct={(u / a) * 100} color={u > a ? CORAL : color} /></div>}
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12, color: INK_DIM, marginTop: 5 }}>
+              <span>Planned <b style={{ color: INK }}>{inrC(a)}</b></span>
+              <span>Spent <b style={{ color: INK }}>{inrC(u)}</b></span>
+            </div>
           </div>
         );
         const hd = (t) => <div style={{ flex: 1, minWidth: 0, textAlign: "right", fontSize: 10.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase", whiteSpace: "nowrap" }}>{t}</div>;
@@ -4403,19 +4414,18 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
         return (
           <>
             <Card style={{ padding: 14, borderRadius: 20 }}>
+              <div style={{ fontSize: 12.5, color: INK_DIM, fontWeight: 650, marginBottom: 8 }}>You planned <b style={{ color: INK, fontFamily: mono }}>{inrC(eTotal + sTotal)}</b> of <b style={{ color: INK, fontFamily: mono }}>{inrC(budget)}</b></div>
               <div style={{ display: "flex", height: 12, borderRadius: 999, overflow: "hidden", background: PANEL_2 }}>
                 {seg(eTotal, BRASS)}{seg(sTotal, TEAL)}{seg(free > 0 ? free : 0, "transparent")}
               </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 12, paddingBottom: 6 }}>
-                <div style={{ flex: 1.15 }} />{hd("Allocated")}{hd("Used")}{hd("Remaining")}
-              </div>
+              <div style={{ height: 8 }} />
               {sumRow("Expenses", BRASS, expAlloc, expUsed, expLeft)}
               {sumRow("Savings", TEAL, savAlloc, savUsed, savLeft)}
               {sumRow("Investments", "#16A34A", invAlloc, invUsed, invLeft)}
               {sumRow("Total", INK_FAINT, totAlloc, totUsed, totLeft, true)}
               <div style={{ marginTop: 8, display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12, color: INK_FAINT, borderTop: `1px solid ${LINE}`, paddingTop: 9 }}>
-                <span>Current balance <b style={{ color: INK, fontFamily: mono }}>{inr(budget)}</b></span>
-                <span>{free < 0 ? "Over-allocated" : "Unallocated"} <b style={{ color: free < 0 ? CORAL : TEAL, fontFamily: mono }}>{inr(Math.abs(free))}</b></span>
+                <span>Total money <b style={{ color: INK, fontFamily: mono }}>{inr(budget)}</b></span>
+                <span>{free < 0 ? "Over-planned by" : "Not planned yet"} <b style={{ color: free < 0 ? CORAL : TEAL, fontFamily: mono }}>{inr(Math.abs(free))}</b></span>
               </div>
             </Card>
 
@@ -4428,14 +4438,14 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
                 { label: "Expenses", value: expAlloc, color: BRASS },
                 { label: "Savings", value: savAlloc, color: TEAL },
                 { label: "Investments", value: invAlloc, color: "#16A34A" },
-                ...(unalloc > 0 ? [{ label: "Unallocated", value: unalloc, color: LINE }] : []),
+                ...(unalloc > 0 ? [{ label: "Not planned yet", value: unalloc, color: LINE }] : []),
               ];
               return (
                 <Card style={{ padding: 14, borderRadius: 20 }}>
-                  <div style={{ fontSize: 11.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase", marginBottom: 10 }}>Overall allocation</div>
+                  <div style={{ fontSize: 11.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase", marginBottom: 10 }}>Where your money is planned</div>
                   {totAlloc <= 0 ? emptyMsg("Nothing allocated yet.") : (
                     <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-                      <DonutChart data={parts} size={136} strokeWidth={22} centerLabel="Allocated" centerValue={inr(totAlloc)} />
+                      <DonutChart data={parts} size={136} strokeWidth={22} centerLabel="Planned" centerValue={inr(totAlloc)} />
                       <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 9 }}>
                         {parts.map((d) => (
                           <div key={d.label} style={{ display: "flex", alignItems: "center", gap: 7 }}>
@@ -4472,7 +4482,7 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
               return (
                 <>
                   <Card style={{ padding: 14, borderRadius: 20 }}>
-                    <div style={{ fontSize: 11.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase", marginBottom: 4 }}>Individual allocation</div>
+                    <div style={{ fontSize: 11.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase", marginBottom: 4 }}>Each item</div>
                     {shown.length === 0 ? emptyMsg("Nothing allocated yet.") : shown.map((it) => {
                       const bal = it.alloc - it.used;
                       return (
@@ -4481,17 +4491,15 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
                             <span style={{ width: 9, height: 9, borderRadius: 5, background: it.color, flexShrink: 0 }} />
                             <div style={{ flex: 1, minWidth: 0 }}>
                               <div style={{ fontSize: 14.5, fontWeight: 700, color: INK, lineHeight: 1.25, overflowWrap: "anywhere" }}>{it.name}</div>
-                              <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 1 }}>{it.sub} {"\u00b7"} {pct(it.alloc)} of allocation</div>
+                              <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 1 }}>{it.sub} {"\u00b7"} {pct(it.alloc)} of your money</div>
                             </div>
                             <div style={{ textAlign: "right", flexShrink: 0 }}>
                               <div style={{ fontFamily: mono, fontSize: 14.5, fontWeight: 800, color: remColor(bal) }}>{inr(Math.abs(bal))}</div>
-                              <div style={{ fontSize: 11, fontWeight: 600, color: remColor(bal) }}>{bal < 0 ? "over" : "balance"}</div>
+                              <div style={{ fontSize: 11, fontWeight: 600, color: remColor(bal) }}>{bal < 0 ? "over" : "left"}</div>
                             </div>
                           </div>
-                          <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "2px 10px", fontSize: 12, color: INK_DIM, marginTop: 6, fontFamily: mono }}>
-                            <span>Allocated {inr(it.alloc)}</span><span>Used {inr(it.used)}</span>
-                          </div>
-                          {it.alloc > 0 && <div style={{ marginTop: 5 }}><ProgressBar pct={(it.used / it.alloc) * 100} color={it.used > it.alloc ? CORAL : it.color} /></div>}
+                          {it.alloc > 0 && <div style={{ marginTop: 8 }}><ProgressBar pct={(it.used / it.alloc) * 100} color={it.used > it.alloc ? CORAL : it.color} /></div>}
+                          <div style={{ fontSize: 12, color: INK_DIM, marginTop: 5 }}>Spent <b style={{ color: INK }}>{inr(it.used)}</b> of <b style={{ color: INK }}>{inr(it.alloc)}</b></div>
                         </div>
                       );
                     })}
@@ -6787,6 +6795,7 @@ function LifeTracker() {
   const expensesUpToMonthByMethod = (mk, method) => Object.entries(dailyLogs).filter(([d]) => d.slice(0, 7) <= mk).reduce((s, [, log]) => s + (log.expenses || []).filter((e) => (e.paymentMethod || "online") === method).reduce((s2, e) => s2 + e.amount, 0), 0);
   const [financeMonth, setFinanceMonth] = useState(curMonth);
   const [showCashAdjust, setShowCashAdjust] = useState(false);
+  const [showAdjHistory, setShowAdjHistory] = useState(false);
   const [expandedRepay, setExpandedRepay] = useState({});
   const [adjAmount, setAdjAmount] = useState("");
   const [adjNote, setAdjNote] = useState("");
@@ -11134,8 +11143,14 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
 
                     {adjList.length > 0 && (
                       <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 12 }}>
-                        <div style={{ fontSize: 12, color: INK_FAINT, fontWeight: 700 }}>Adjustments · {monthLabel(curMonth)}</div>
-                        {adjList.map((a) => (
+                        <button onClick={() => setShowAdjHistory((v) => !v)} aria-expanded={showAdjHistory} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", background: "transparent", border: "none", padding: "2px 0", cursor: "pointer", fontFamily: "inherit" }}>
+                          <span style={{ fontSize: 12, color: INK_FAINT, fontWeight: 700 }}>Adjustments · {monthLabel(curMonth)} · {adjList.length}</span>
+                          <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: INK_FAINT, fontWeight: 700 }}>
+                            {!showAdjHistory && <span style={{ fontFamily: mono, color: CORAL }}>-{inr(adjList.reduce((t, a) => t + (parseFloat(a.amount) || 0), 0))}</span>}
+                            <ChevronDown size={16} style={{ transform: showAdjHistory ? "rotate(180deg)" : "none", transition: "transform .2s" }} />
+                          </span>
+                        </button>
+                        {showAdjHistory && adjList.map((
                           <div key={a.id} style={{ display: "flex", alignItems: "center", gap: 8, background: PANEL_2, borderRadius: 12, padding: "7px 10px" }}>
                             <div style={{ flex: 1, minWidth: 0 }}>
                               <div style={{ fontSize: 13, color: INK, fontWeight: 600, ...ell }}>{(a.method === "online" ? "Online" : "Cash") + (a.note ? " · " + a.note : "")}</div>
