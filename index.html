@@ -4014,11 +4014,28 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
   const cur = monthly[mk] || {};
   const alloc = cur.allocation || {};
   const rowsOf = (k) => alloc[k] || [];
-  const budget = Math.max(0, availableFor ? availableFor(mk) : (parseFloat(cur.income) || 0));
+  const spent = spentByGroup(mk);
+  // "Money to plan" = money at the start of the plan. The live balance already has this month's spending
+  // taken out, so spending that belongs to a planned item is added back (capped at that item's planned
+  // amount, so overspending still reduces the pool). Unplanned spending also keeps reducing it.
+  const plannedBackSpend = (() => {
+    let t = 0;
+    rowsOf("expense").forEach((r) => {
+      const a = parseFloat(r.amount) || 0;
+      const u = r.group ? (spent[(r.group + "|" + r.name).toLowerCase()] || 0) : (spent[String(r.name || "").toLowerCase()] || 0);
+      t += Math.min(u, a);
+    });
+    let invDone = false;
+    rowsOf("saving").forEach((r) => {
+      const n = String(r.name || "").toLowerCase();
+      if ((n === "investments" || n === "investment") && !invDone) { invDone = true; t += Math.min(spent["investment"] || 0, parseFloat(r.amount) || 0); }
+    });
+    return t;
+  })();
+  const budget = Math.max(0, availableFor ? availableFor(mk) + plannedBackSpend : (parseFloat(cur.income) || 0));
   const sum = (rows) => rows.reduce((a, r) => a + (parseFloat(r.amount) || 0), 0);
   const eTotal = sum(rowsOf("expense")), sTotal = sum(rowsOf("saving"));
   const free = budget - eTotal - sTotal;
-  const spent = spentByGroup(mk);
   const spentTotal = Object.entries(spent).filter(([k]) => k.indexOf("|") < 0).reduce((a, [, v]) => a + v, 0);
   const setRows = (kind, rows) => setMonthly((prev) => { const c = prev[mk] || {}; const a = c.allocation || {}; return { ...prev, [mk]: { ...c, allocation: { ...a, [kind]: rows } } }; });
   const addRow = (name, amt) => { const n = (name || "").trim(); if (!n) return; setRows(tab, [...rowsOf(tab), { id: "al" + Date.now() + Math.floor(Math.random() * 1000), name: n, amount: amt === "" || amt == null ? "" : String(amt) }]); setAdding(false); setSavMode(null); };
