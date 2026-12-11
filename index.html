@@ -6819,7 +6819,7 @@ function LifeTracker() {
   const [adjMethod, setAdjMethod] = useState("cash");
   // Cash adjustments reduce Physical / Cash Balance only (cash given away, lost, used outside the app).
   // They are stored per month inside financeMonthly[mk].cashAdjustments and are NOT counted as expenses.
-  const cashAdjUpToMonth = (mk, method = "cash") => Object.entries(financeMonthly).filter(([fmk]) => fmk <= mk).reduce((s, [, v]) => s + (v?.cashAdjustments || []).filter((a) => (a.method || "cash") === method).reduce((s2, a) => s2 + (parseFloat(a.amount) || 0), 0), 0);
+  const cashAdjUpToMonth = (mk, method = "cash") => Object.entries(financeMonthly).filter(([fmk]) => fmk <= mk).reduce((s, [, v]) => s + (v?.cashAdjustments || []).filter((a) => a && (a.method || "cash") === method).reduce((s2, a) => s2 + (parseFloat(a.amount) || 0), 0), 0);
   const addCashAdjustment = () => {
     const amt = parseFloat(adjAmount);
     if (!(amt > 0)) return;
@@ -6827,7 +6827,7 @@ function LifeTracker() {
     setFinanceMonthly((prev) => { const cur = prev[curMonth] || {}; return { ...prev, [curMonth]: { ...cur, cashAdjustments: [...(cur.cashAdjustments || []), { id: "ca" + Date.now(), method: adjMethod, amount: amt, note, date: new Date().toISOString() }] } }; });
     setAdjAmount(""); setAdjNote(""); setAdjMethod("cash"); setShowCashAdjust(false);
   };
-  const removeCashAdjustment = (mk, id) => setFinanceMonthly((prev) => { const cur = prev[mk] || {}; return { ...prev, [mk]: { ...cur, cashAdjustments: (cur.cashAdjustments || []).filter((a) => a.id !== id) } }; });
+  const removeCashAdjustment = (mk, id) => setFinanceMonthly((prev) => { const cur = prev[mk] || {}; return { ...prev, [mk]: { ...cur, cashAdjustments: (cur.cashAdjustments || []).filter((a) => a && a.id !== id) } }; });
   const [financeViewTab, setFinanceViewTab] = useState("balance"); // "budget" (manual monthly input) | "balance" (read-only running total)
   const setFinanceField = (mk, f, v) => setFinanceMonthly((prev) => ({ ...prev, [mk]: { ...prev[mk], [f]: v } }));
   // Online/Account Balance + Physical/Cash Balance are the two numbers the user actually enters for
@@ -10998,7 +10998,7 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
           {catTab === "finance" && (() => {
             const currentOnline = budgetUpToMonth(curMonth, "onlineBalance") - expensesUpToMonthByMethod(curMonth, "online") - cashAdjUpToMonth(curMonth, "online");
             const currentCash = budgetUpToMonth(curMonth, "cashBalance") - expensesUpToMonthByMethod(curMonth, "cash") - cashAdjUpToMonth(curMonth, "cash");
-            const adjList = (financeMonthly[curMonth]?.cashAdjustments || []).slice().reverse();
+            const adjList = (financeMonthly[curMonth]?.cashAdjustments || []).filter((a) => a && typeof a === "object").slice().reverse();
             const adjAmtNum = parseFloat(adjAmount) || 0;
             const totalNow = currentOnline + currentCash;
             const usedPct = incomeNum > 0 ? Math.round((expensesNum / incomeNum) * 100) : 0;
@@ -11167,13 +11167,13 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
                             <ChevronDown size={16} style={{ transform: showAdjHistory ? "rotate(180deg)" : "none", transition: "transform .2s" }} />
                           </span>
                         </button>
-                        {showAdjHistory && adjList.map((a) => (
-                          <div key={a.id} style={{ display: "flex", alignItems: "center", gap: 8, background: PANEL_2, borderRadius: 12, padding: "7px 10px" }}>
+                        {showAdjHistory && adjList.map((a, ai) => (
+                          <div key={a.id || ("adj" + ai)} style={{ display: "flex", alignItems: "center", gap: 8, background: PANEL_2, borderRadius: 12, padding: "7px 10px" }}>
                             <div style={{ flex: 1, minWidth: 0 }}>
-                              <div style={{ fontSize: 13, color: INK, fontWeight: 600, ...ell }}>{(a.method === "online" ? "Online" : "Cash") + (a.note ? " · " + a.note : "")}</div>
-                              <div style={{ fontSize: 11, color: INK_FAINT }}>{formatDMY(a.date)}</div>
+                              <div style={{ fontSize: 13, color: INK, fontWeight: 600, ...ell }}>{(a.method === "online" ? "Online" : "Cash") + (a.note && (typeof a.note === "string" || typeof a.note === "number") ? " · " + a.note : "")}</div>
+                              <div style={{ fontSize: 11, color: INK_FAINT }}>{(typeof a.date === "string" || typeof a.date === "number") ? String(formatDMY(a.date)) : ""}</div>
                             </div>
-                            <span style={{ fontFamily: mono, fontSize: 14, fontWeight: 700, color: CORAL }}>-{inr(a.amount)}</span>
+                            <span style={{ fontFamily: mono, fontSize: 14, fontWeight: 700, color: CORAL }}>-{inr(parseFloat(a.amount) || 0)}</span>
                             <IconAction onClick={() => removeCashAdjustment(curMonth, a.id)} title="Remove adjustment"><Trash2 size={14} /></IconAction>
                           </div>
                         ))}
@@ -11495,7 +11495,7 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
           ) : (
             <>
               {catTab === "allocation" && (
-                <MonthlyAllocation initialMonth={curMonth} monthly={financeMonthly} setMonthly={setFinanceMonthly} goalsFunding={goalsFundingFor} availableFor={(mk) => budgetUpToMonth(mk, "onlineBalance") + budgetUpToMonth(mk, "cashBalance") - expensesUpToMonthByMethod(mk, "online") - expensesUpToMonthByMethod(mk, "cash") - cashAdjUpToMonth(mk, "online") - cashAdjUpToMonth(mk, "cash")} spentByGroup={(mk) => { const out = {}; Object.entries(dailyLogs).filter(([d]) => d.slice(0, 7) === mk).forEach(([, log]) => (log.expenses || []).forEach((e) => { const k = String(e.group || "General").toLowerCase(); out[k] = (out[k] || 0) + (Number(e.amount) || 0); const k2 = k + "|" + String(e.subcategory || "").toLowerCase(); out[k2] = (out[k2] || 0) + (Number(e.amount) || 0); })); return out; }} />
+                <MonthlyAllocation initialMonth={curMonth} monthly={financeMonthly} setMonthly={setFinanceMonthly} goalsFunding={goalsFundingFor} availableFor={(mk) => budgetUpToMonth(mk, "onlineBalance") + budgetUpToMonth(mk, "cashBalance") - expensesUpToMonthByMethod(mk, "online") - expensesUpToMonthByMethod(mk, "cash") - cashAdjUpToMonth(mk, "online") - cashAdjUpToMonth(mk, "cash")} spentByGroup={(mk) => { const out = {}; Object.entries(dailyLogs).filter(([d]) => d.slice(0, 7) === mk).forEach(([, log]) => (log.expenses || []).forEach((e) => { const k = String(e.group || "General").toLowerCase(); out[k] = (out[k] || 0) + (Number(e.amount) || 0); const k2 = k + "|" + String(e.subcategory || "").toLowerCase(); out[k2] = (out[k2] || 0) + (Number(e.amount) || 0); const aliasSub = { "emi": "emi", "electricity bill": "electricity", "recharge": "recharge", "rent": "rent" }[k]; if (aliasSub) { const k3 = "other|" + aliasSub; out[k3] = (out[k3] || 0) + (Number(e.amount) || 0); } })); return out; }} />
               )}
               {catTab === "financegoals" && (
                 <>
