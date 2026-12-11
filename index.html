@@ -4515,7 +4515,7 @@ function StockPortfolio({ holdings, setHoldings }) {
   const pW = (v) => Math.abs(v);
   const pTot = (vals) => ({ den: vals.reduce((a, v) => a + Math.abs(v), 0) });
   const pShare = (v, tot) => (tot.den > 0 ? (Math.abs(v) / tot.den) * 100 : 0);
-  const pPT = (v, tot) => (v < 0 ? "\u2212" : "") + pPT(v, tot);
+  const pPT = (v, tot) => (v < 0 ? "\u2212" : "") + stockPct(pShare(v, tot));
   const pGroup = (arr) => { const m = {}; arr.forEach((x) => { const g = m[x.sector] || (m[x.sector] = { label: x.sector, value: 0, items: [] }); g.value += x.pl; g.items.push(x); }); return Object.values(m).sort((a, b) => b.value - a.value); };
   const pSectorCard = (title, kindKey) => {
     const arr = pItems.filter((x) => x.kind === kindKey);
