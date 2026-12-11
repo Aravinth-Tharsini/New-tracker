@@ -4505,6 +4505,64 @@ function StockPortfolio({ holdings, setHoldings }) {
     if (items.length < 5) out.push(`You have ${items.length} ${items.length === 1 ? "holding" : "holdings"}. Spreading across more stocks, ETFs and funds lowers the risk from any one of them.`);
     return out;
   })();
+  // ---- Profit tab: same layout as Diversification, but every number is profit / loss ----
+  const pItems = list.map((h) => { const inv = (Number(h.qty) || 0) * (Number(h.avg) || 0); const val = stockValueOf(h); return { id: h.id, kind: stockKindOf(h), label: h.code || h.name, sector: stockSectorOf(h), inv, val, pl: val - inv }; }).filter((x) => x.inv > 0);
+  const pSum = (arr) => { const inv = arr.reduce((a, x) => a + x.inv, 0), pl = arr.reduce((a, x) => a + x.pl, 0); return { inv, pl, pct: inv > 0 ? (pl / inv) * 100 : 0 }; };
+  const pFmt = (v) => `${sgn(v)}${inrC(Math.abs(v))}`;
+  const pPct = (v) => `${sgn(v)}${Math.abs(v).toFixed(1)}%`;
+  const pRow = (label, sm, bold, maxAbs, i) => (
+    <div style={{ marginTop: i === 0 ? 12 : 14 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 13.5, marginBottom: 4 }}>
+        <span style={{ color: INK, fontWeight: 750 }}>{label}</span>
+        <span style={{ fontFamily: mono, color: up(sm.pl), fontWeight: 700 }}>{pFmt(sm.pl)} {"\u00b7"} {pPct(sm.pct)}</span>
+      </div>
+      <ProgressBar pct={maxAbs > 0 ? Math.max(2, (Math.abs(sm.pl) / maxAbs) * 100) : 0} color={sm.pl >= 0 ? TEAL : CORAL} />
+    </div>
+  );
+  const pSectorCard = (title, kindKey) => {
+    const arr = pItems.filter((x) => x.kind === kindKey);
+    const m = {}; arr.forEach((x) => { (m[x.sector] || (m[x.sector] = { label: x.sector, items: [] })).items.push(x); });
+    const groups = Object.values(m).map((g) => ({ ...g, sm: pSum(g.items) })).sort((a, b) => b.sm.pl - a.sm.pl);
+    const tot = pSum(arr); const maxAbs = Math.max(0, ...groups.map((g) => Math.abs(g.sm.pl)));
+    return (
+      <Card key={kindKey} style={{ padding: 14, borderRadius: 20 }}>
+        <div style={capStyle}>{title}</div>
+        {arr.length > 0 && <div style={{ fontSize: 12.5, color: INK_DIM, marginTop: 4 }}>Total <b style={{ fontFamily: mono, color: up(tot.pl) }}>{pFmt(tot.pl)}</b> {"\u00b7"} {pPct(tot.pct)}</div>}
+        {groups.length === 0 ? <div style={{ fontSize: 13, color: INK_FAINT, marginTop: 8 }}>None added yet.</div> : groups.map((g, i) => (
+          <div key={g.label}>
+            {pRow(g.label, g.sm, true, maxAbs, i)}
+            <div style={{ marginTop: 6, display: "flex", flexDirection: "column", gap: 3 }}>
+              {g.items.slice().sort((x, y) => y.pl - x.pl).map((x) => (
+                <div key={x.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12, color: INK_DIM }}>
+                  <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{"\u2514 "}{x.label}</span>
+                  <span style={{ fontFamily: mono, flexShrink: 0, color: up(x.pl) }}>{pFmt(x.pl)} {"\u00b7"} {pPct(x.inv > 0 ? (x.pl / x.inv) * 100 : 0)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </Card>
+    );
+  };
+  const profitView = (() => {
+    if (pItems.length === 0) return <Card style={{ padding: 16, borderRadius: 20 }}><div style={{ textAlign: "center", color: INK_FAINT, fontSize: 13.5, lineHeight: 1.5 }}>Add at least one stock, ETF or mutual fund to see your profit.</div></Card>;
+    const all = pSum(pItems);
+    const types = TYPE_META.map(([k, l, c]) => ({ k, label: l, color: c, n: pItems.filter((x) => x.kind === k).length, sm: pSum(pItems.filter((x) => x.kind === k)) })).filter((t) => t.n > 0);
+    const maxT = Math.max(0, ...types.map((t) => Math.abs(t.sm.pl)));
+    return (
+      <>
+        <Card style={{ padding: 14, borderRadius: 20 }}>
+          <div style={capStyle}>1. Stocks, ETFs and mutual funds</div>
+          <div style={{ fontSize: 12.5, color: INK_DIM, marginTop: 4 }}>Total {all.pl >= 0 ? "profit" : "loss"} <b style={{ fontFamily: mono, color: up(all.pl) }}>{pFmt(all.pl)}</b> {"\u00b7"} {pPct(all.pct)} on {inr(all.inv)} invested</div>
+          {types.map((t, i) => <div key={t.k}>{pRow(t.label, t.sm, true, maxT, i)}<div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 5, fontFamily: mono }}>{t.n} {t.n === 1 ? "holding" : "holdings"}</div></div>)}
+        </Card>
+        {pSectorCard("2. ETF profit \u2014 sector wise", "etf")}
+        {pSectorCard("3. Stock profit \u2014 sector wise", "stock")}
+        {pItems.some((x) => x.kind === "mf") && pSectorCard("Mutual fund profit \u2014 by type", "mf")}
+        <div style={{ fontSize: 11, color: INK_FAINT, lineHeight: 1.4 }}>Profit = current value minus invested amount. Prices can be about 15 min late.</div>
+      </>
+    );
+  })();
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10, paddingBottom: 96 }}>
       <Card style={{ padding: 14, borderRadius: 22 }}>
@@ -4522,7 +4580,7 @@ function StockPortfolio({ holdings, setHoldings }) {
       </Card>
       {adding && addForm}
       <div style={{ display: "flex", background: PANEL_2, borderRadius: 14, padding: 3, gap: 2 }}>
-        {tabBtn("holdings", "My stocks")}{tabBtn("mix", "Diversification")}
+        {tabBtn("holdings", "My stocks")}{tabBtn("mix", "Diversification")}{tabBtn("profit", "Profit")}
       </div>
       {view === "holdings" ? (
         <Card style={{ padding: 12, borderRadius: 20 }}>
@@ -4533,7 +4591,7 @@ function StockPortfolio({ holdings, setHoldings }) {
             </div>
           ) : list.slice().sort((a, b) => stockValueOf(b) - stockValueOf(a)).map(renderRow)}
         </Card>
-      ) : grand <= 0 ? (
+      ) : view === "profit" ? profitView : grand <= 0 ? (
         <Card style={{ padding: 16, borderRadius: 20 }}><div style={{ textAlign: "center", color: INK_FAINT, fontSize: 13.5, lineHeight: 1.5 }}>Add at least one stock, ETF or mutual fund to see how your money is spread.</div></Card>
       ) : (
         <>
