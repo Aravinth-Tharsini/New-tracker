@@ -4029,7 +4029,20 @@ function stockThemeFromName(nm) {
   if (/telecom|media|communication/.test(n)) return "Telecom & Media";
   return "";
 }
-function stockEtfSector(name) { return stockThemeFromName(name) || "Diversified / Index"; }
+function stockEtfSector(name) {
+  const t = stockThemeFromName(name);
+  if (t) return t;
+  const c = String(name || "").toUpperCase();
+  if (/GOLD|SILVER/.test(c)) return "Gold & Silver";
+  if (/LIQUID|GILT/.test(c)) return "Debt & Liquid";
+  if (/PSUBNK|BANKBEES|BANKIETF|BKETF|BANKETF/.test(c)) return "Banking & Finance";
+  if (/ITBEES/.test(c)) return "IT & Tech";
+  if (/PHARMA/.test(c)) return "Pharma & Health";
+  if (/CONSUM/.test(c)) return "Auto & Consumer";
+  if (/INFRA|CPSE/.test(c)) return "Industrials";
+  if (/HNGSNG|MON100|MAFANG|NASDAQ/.test(c)) return "International";
+  return "Diversified / Index";
+}
 function stockInferSector(name) {
   const n = String(name || "").toLowerCase();
   if (/bank|financ|finserv|insurance|capital|housing|credit|nbfc|securities|asset management/.test(n)) return "Banking & Finance";
@@ -4051,12 +4064,26 @@ function mfSector(name, cat) {
   if (/hybrid/.test(c)) return "Hybrid";
   return stockThemeFromName(name) || (/overseas/.test(c) ? "International" : "Diversified / Index");
 }
-function stockKindOf(h) { return h && h.kind === "MF" ? "mf" : h && (h.kind === "ETF" || h.type === "ETF") ? "etf" : "stock"; }
+// ETF check: saved kind/type first, then the name or code (BEES, ETF, known ETF codes), so older entries saved as plain stocks are still treated as ETFs.
+function stockIsEtf(h) {
+  if (!h) return false;
+  if (h.kind === "ETF" || h.type === "ETF") return true;
+  const code = String(h.code || h.symbol || "").replace(/\.(NS|BO)$/i, "").toUpperCase();
+  const nm = String(h.name || "");
+  if (/\bETF\b|\bBeES\b|\bETFs?\b/i.test(nm)) return true;
+  if (/BEES$|ETF$|IETF$/.test(code)) return true;
+  return typeof STOCK_ETF_CATALOG !== "undefined" && STOCK_ETF_CATALOG.some((e) => e[0] === code);
+}
+function stockKindOf(h) {
+  if (h && h.kind === "MF") return "mf";
+  if (h && (h.kindSet === "etf" || h.kindSet === "stock")) return h.kindSet; // your own choice always wins
+  return stockIsEtf(h) ? "etf" : "stock";
+}
 function stockAutoSector(h) {
   const nm = String((h && h.name) || "");
   const k = stockKindOf(h);
   if (k === "mf") return mfSector(nm, h.cat);
-  if (k === "etf") return stockEtfSector(nm);
+  if (k === "etf") return stockEtfSector(nm + " " + stockCodeOf(h));
   const known = STOCK_KNOWN[stockCodeOf(h)];
   if (known) return known[0];
   if (h && h.sector && STOCK_SECTOR_OPTIONS.indexOf(h.sector) >= 0 && h.sector !== "Other") return h.sector;
@@ -4142,7 +4169,7 @@ async function stockQuote(symbol) {
   const m = j && j.chart && j.chart.result && j.chart.result[0] && j.chart.result[0].meta;
   const price = m ? Number(m.regularMarketPrice) : 0;
   if (!(price > 0)) throw new Error("no price");
-  return { price, prev: Number(m.chartPreviousClose || m.previousClose) || 0, name: m.longName || m.shortName || "" };
+  return { price, prev: Number(m.chartPreviousClose || m.previousClose) || 0, name: m.longName || m.shortName || "", itype: String(m.instrumentType || "").toUpperCase() };
 }
 async function mfSearch(q) {
   const j = await stockHttpJson("https://api.mfapi.in/mf/search?q=" + encodeURIComponent(q));
@@ -4194,6 +4221,7 @@ function StockPortfolio({ holdings, setHoldings }) {
   const [eBuy, setEBuy] = useState("");
   const [ePrice, setEPrice] = useState("");
   const [eSector, setESector] = useState("Other");
+  const [eKind, setEKind] = useState("stock");
   const [eDomain, setEDomain] = useState("");
   const [delId, setDelId] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -4240,10 +4268,10 @@ function StockPortfolio({ holdings, setHoldings }) {
       item = { id: "st" + Date.now(), kind: "MF", schemeCode: picked.schemeCode, symbol: "", code: "", exchange: "", name: picked.name, cat: picked.cat || "", house: picked.house || "", qty: nQty, avg: nBuy, price, prev: 0, priceAt: now };
     } else if (manual) {
       const nm = mName.trim();
-      item = { id: "st" + Date.now(), symbol: "", code: "", exchange: "", name: nm, sector: "Other", qty: nQty, avg: nBuy, price: parseFloat(mPrice) || nBuy, prev: 0, priceAt: now };
+      item = { id: "st" + Date.now(), symbol: "", code: "", exchange: "", name: nm, sector: "Other", kind: stockIsEtf({ name: nm }) ? "ETF" : "", qty: nQty, avg: nBuy, price: parseFloat(mPrice) || nBuy, prev: 0, priceAt: now };
     } else {
       const price = picked.price > 0 ? picked.price : parseFloat(typedPrice) || nBuy;
-      item = { id: "st" + Date.now(), symbol: picked.symbol, code: picked.code, exchange: picked.exchange, name: picked.name || picked.code, sector: picked.sector || "Other", kind: picked.type === "ETF" ? "ETF" : "", qty: nQty, avg: nBuy, price, prev: picked.prev || 0, priceAt: now };
+      item = { id: "st" + Date.now(), symbol: picked.symbol, code: picked.code, exchange: picked.exchange, name: picked.name || picked.code, sector: picked.sector || "Other", kind: stockIsEtf({ ...picked, name: picked.name || picked.code }) ? "ETF" : "", qty: nQty, avg: nBuy, price, prev: picked.prev || 0, priceAt: now };
     }
     setHoldings((prev) => {
       const cur = Array.isArray(prev) ? prev.filter((x) => x && typeof x === "object") : [];
@@ -4255,11 +4283,11 @@ function StockPortfolio({ holdings, setHoldings }) {
     });
     resetAdd(); setAdding(false);
   };
-  const openEdit = (h) => { setDelId(null); setEditId(h.id); setEQty(String(h.qty ?? "")); setEBuy(String(h.avg ?? "")); setEPrice(String(h.price ?? "")); setESector(stockSectorOf(h)); setEDomain(h.domain || ""); };
+  const openEdit = (h) => { setDelId(null); setEditId(h.id); setEQty(String(h.qty ?? "")); setEBuy(String(h.avg ?? "")); setEPrice(String(h.price ?? "")); setESector(stockSectorOf(h)); setEKind(stockKindOf(h)); setEDomain(h.domain || ""); };
   const saveEdit = () => {
     const nq = parseFloat(eQty), nb = parseFloat(eBuy), np = parseFloat(ePrice);
     if (!(nq > 0) || !(nb > 0)) return;
-    setHoldings((prev) => (Array.isArray(prev) ? prev : []).map((x) => (x && x.id === editId ? { ...x, qty: nq, avg: nb, price: np > 0 ? np : x.price, sectorSet: eSector !== stockAutoSector(x) ? eSector : undefined, domain: String(eDomain || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0], ...(np > 0 && np !== x.price ? { priceAt: new Date().toISOString() } : {}) } : x)));
+    setHoldings((prev) => (Array.isArray(prev) ? prev : []).map((x) => (x && x.id === editId ? (() => { const base = { ...x, kindSet: undefined }; const kindSet = x.kind === "MF" ? undefined : eKind !== stockKindOf(base) ? eKind : undefined; const x2 = { ...x, kindSet }; return { ...x2, qty: nq, avg: nb, price: np > 0 ? np : x.price, sectorSet: eSector !== stockAutoSector(x2) ? eSector : undefined, domain: String(eDomain || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0], ...(np > 0 && np !== x.price ? { priceAt: new Date().toISOString() } : {}) }; })() : x)));
     setEditId(null);
   };
   const delHolding = (id) => { setHoldings((prev) => (Array.isArray(prev) ? prev : []).filter((x) => x && x.id !== id)); setDelId(null); if (editId === id) setEditId(null); };
@@ -4270,7 +4298,7 @@ function StockPortfolio({ holdings, setHoldings }) {
     const got = {};
     await Promise.all(targets.map((h) => (h.schemeCode ? mfLatest(h.schemeCode) : stockQuote(h.symbol)).then((p) => { got[h.id] = p; }).catch(() => {})));
     const n = Object.keys(got).length;
-    if (n > 0) { const now = new Date().toISOString(); setHoldings((prev) => (Array.isArray(prev) ? prev : []).map((x) => (x && got[x.id] ? { ...x, price: got[x.id].price, prev: got[x.id].prev || x.prev, priceAt: now } : x))); }
+    if (n > 0) { const now = new Date().toISOString(); setHoldings((prev) => (Array.isArray(prev) ? prev : []).map((x) => (x && got[x.id] ? { ...x, price: got[x.id].price, prev: got[x.id].prev || x.prev, priceAt: now, ...(got[x.id].itype === "ETF" && x.kind !== "ETF" ? { kind: "ETF" } : {}) } : x))); }
     setRefreshMsg(n === targets.length ? "" : n > 0 ? `Updated ${n} of ${targets.length}. Others kept their last price.` : "Could not get prices now. Showing the last saved price.");
     setRefreshing(false);
   };
@@ -4409,6 +4437,11 @@ function StockPortfolio({ holdings, setHoldings }) {
             </div>
             <FL t="Current price (₹)"><TextField type="number" inputMode="decimal" value={ePrice} onChange={(e) => setEPrice(e.target.value)} style={{ width: "100%", fontFamily: mono, background: PANEL }} /></FL>
             <FL t="Website for logo (optional)"><TextField value={eDomain} onChange={(e) => setEDomain(e.target.value)} placeholder="e.g. tcs.com" autoCapitalize="none" style={{ width: "100%", background: PANEL }} /></FL>
+            {h.kind !== "MF" && <FL t="Type (set automatically, change only if wrong)">
+              <div style={{ display: "flex", background: PANEL, borderRadius: 12, padding: 3, gap: 2 }}>
+                {[["stock", "Stock"], ["etf", "ETF"]].map(([k, l]) => <button key={k} type="button" onClick={() => { setEKind(k); const t = { ...h, kindSet: k }; setESector(stockAutoSector(t)); }} style={{ flex: 1, border: "none", borderRadius: 9, padding: "8px 4px", fontSize: 14, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", background: eKind === k ? BRASS : "transparent", color: eKind === k ? "#fff" : INK_FAINT }}>{l}</button>)}
+              </div>
+            </FL>}
             <FL t="Sector (set automatically, change only if wrong)">
               <select value={eSector} onChange={(e) => setESector(e.target.value)} style={{ width: "100%", background: PANEL, border: "none", borderRadius: 12, padding: "10px 11px", color: INK, fontSize: 16, outline: "none", fontFamily: "inherit" }}>
                 {STOCK_SECTOR_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
@@ -4508,9 +4541,9 @@ function StockPortfolio({ holdings, setHoldings }) {
           <Card style={{ padding: 14, borderRadius: 20 }}>
             <div style={capStyle}>1. Stocks, ETFs and mutual funds</div>
             <div style={{ display: "flex", alignItems: "center", gap: 14, marginTop: 10 }}>
-              <DonutChart data={typeTotals} size={128} strokeWidth={20} centerLabel="Total" centerValue={inrC(grand)} />
+              <DonutChart data={typeTotals.filter((t) => t.n > 0)} size={128} strokeWidth={20} centerLabel="Total" centerValue={inrC(grand)} />
               <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 9 }}>
-                {typeTotals.map((t) => (
+                {typeTotals.filter((t) => t.n > 0).map((t) => (
                   <div key={t.k}>
                     <div style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 13 }}>
                       <span style={{ width: 9, height: 9, borderRadius: 99, background: t.color, flexShrink: 0 }} />
