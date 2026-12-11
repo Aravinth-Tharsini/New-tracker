@@ -3991,7 +3991,7 @@ function AllocChart({ cats, months, monthLabels }) {
 // ---- end AllocChart ----
 
 // ---- Stock Investment (Planner -> Money): NSE/BSE holdings, current prices and diversification ----
-const STOCK_SECTOR_OPTIONS = ["Banking & Finance", "IT & Tech", "Pharma & Health", "Auto & Consumer", "FMCG", "Energy", "Metals & Materials", "Industrials", "Power & Utilities", "Realty", "Telecom & Media", "Gold & Silver", "Diversified / Index", "International", "Debt & Liquid", "Hybrid", "Other"];
+const STOCK_SECTOR_OPTIONS = ["Banking & Finance", "IT & Tech", "Pharma & Health", "Auto & Consumer", "FMCG", "Energy", "Metals & Materials", "Industrials", "Power & Utilities", "Realty", "Telecom & Media", "Gold", "Silver", "Diversified / Index", "International", "Debt & Liquid", "Hybrid", "Other"];
 const STOCK_COLORS = ["#0071E3", "#34C759", "#FF9500", "#AF52DE", "#FF3B30", "#00B8D9", "#EC4899", "#8E8E93"];
 // Well-known NSE codes: [sector, website used only for the small logo]. Anything else shows letters and "Other" (editable).
 const STOCK_KNOWN = {
@@ -4013,7 +4013,8 @@ function stockNormSector(sector, industry) {
 }
 function stockThemeFromName(nm) {
   const n = String(nm || "").toLowerCase();
-  if (/gold|silver|bullion/.test(n)) return "Gold & Silver";
+  if (/silver/.test(n) && !/gold/.test(n)) return "Silver";
+  if (/gold|bullion/.test(n)) return "Gold";
   if (/liquid|overnight|gilt|g-sec|treasury|money market|\bdebt\b|\bbond|\bsdl\b|t-bill|ultra short|short term|low duration/.test(n)) return "Debt & Liquid";
   if (/nasdaq|s&p 500|hang seng|fang|\bus\b|international|global|\bworld|china|overseas|europe|japan/.test(n)) return "International";
   if (/\bit\b|information tech|software|technolog|digital/.test(n)) return "IT & Tech";
@@ -4033,7 +4034,8 @@ function stockEtfSector(name) {
   const t = stockThemeFromName(name);
   if (t) return t;
   const c = String(name || "").toUpperCase();
-  if (/GOLD|SILVER/.test(c)) return "Gold & Silver";
+  if (/SILVER/.test(c) && !/GOLD/.test(c)) return "Silver";
+  if (/GOLD/.test(c)) return "Gold";
   if (/LIQUID|GILT/.test(c)) return "Debt & Liquid";
   if (/PSUBNK|BANKBEES|BANKIETF|BKETF|BANKETF/.test(c)) return "Banking & Finance";
   if (/ITBEES/.test(c)) return "IT & Tech";
@@ -4099,7 +4101,7 @@ function stockDomainOf(h) {
   return "";
 }
 function stockCodeOf(h) { return String((h && (h.code || h.symbol)) || "").replace(/\.(NS|BO)$/i, "").toUpperCase(); }
-function stockSectorOf(h) { return (h && h.sectorSet) || stockAutoSector(h || {}); }
+function stockSectorOf(h) { const ss = h && h.sectorSet; return (ss && ss !== "Gold & Silver" && ss) || stockAutoSector(h || {}); }
 function stockValueOf(h) { const q = Number(h && h.qty) || 0; const p = Number(h && h.price) || Number(h && h.avg) || 0; return q * p; }
 function stockPrice(n) { return "\u20B9" + (Number(n) || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 function stockPct(p) { return p > 0 && p < 1 ? "<1%" : Math.round(p) + "%"; }
