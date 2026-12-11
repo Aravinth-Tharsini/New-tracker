@@ -4304,12 +4304,13 @@ function StockPortfolio({ holdings, setHoldings }) {
     setRefreshMsg(n === targets.length ? "" : n > 0 ? `Updated ${n} of ${targets.length}. Others kept their last price.` : "Could not get prices now. Showing the last saved price.");
     setRefreshing(false);
   };
+  // Prices update by themselves: once when this page opens, then every 1 minute while the app is open.
+  const refreshRef = useRef(null);
+  refreshRef.current = refresh;
   useEffect(() => {
-    if (autoRef.current) return;
-    autoRef.current = true;
-    const old = list.some((h) => (h.symbol || h.schemeCode) && (!h.priceAt || Date.now() - new Date(h.priceAt).getTime() > 5 * 60000));
-    if (old) refresh(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    refreshRef.current(true);
+    const t = setInterval(() => { if (typeof document === "undefined" || !document.hidden) refreshRef.current(true); }, 60000);
+    return () => clearInterval(t);
   }, []);
   const invested = list.reduce((a, h) => a + (Number(h.qty) || 0) * (Number(h.avg) || 0), 0);
   const value = list.reduce((a, h) => a + stockValueOf(h), 0);
@@ -4558,8 +4559,24 @@ function StockPortfolio({ holdings, setHoldings }) {
     const donut = types.map((t) => ({ ...t, value: pW(t.pl, tt) }));
     const pSectors = pGroup(pItems);
     const st = pTot(pSectors.map((g) => g.value));
-    const losers = pItems.filter((x) => x.pl < 0).sort((a, b) => a.pl - b.pl);
-    const best = pItems.slice().sort((a, b) => b.pl - a.pl)[0];
+    const retOf = (inv, pl) => (inv > 0 ? (pl / inv) * 100 : 0);
+    const pickHiLo = (rows) => { const sorted = rows.slice().sort((a, b) => b.ret - a.ret); const n = sorted.length; const hiN = Math.min(3, Math.ceil(n / 2)); const loN = Math.min(3, n - hiN); return { hi: sorted.slice(0, hiN), lo: sorted.slice(n - loN).reverse() }; };
+    const hl = pickHiLo(pItems.map((x) => ({ key: x.id, label: x.label, pl: x.pl, ret: retOf(x.inv, x.pl) })));
+    const sl = pickHiLo(pSectors.map((g) => { const inv = g.items.reduce((a, x) => a + x.inv, 0); return { key: g.label, label: g.label, pl: g.value, ret: retOf(inv, g.value) }; }));
+    const perfHi = hl.hi, perfLo = hl.lo, secHi = sl.hi, secLo = sl.lo;
+    const perfBlock = (title, rows, color) => rows.length === 0 ? null : (
+      <div style={{ marginTop: 14 }}>
+        <div style={{ fontSize: 13, fontWeight: 750, color }}>{title}</div>
+        <div style={{ marginTop: 6, display: "flex", flexDirection: "column", gap: 5 }}>
+          {rows.map((r, i) => (
+            <div key={r.key} style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 13, color: INK }}>
+              <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 650 }}>{i + 1}. {r.label}</span>
+              <span style={{ fontFamily: mono, flexShrink: 0, color: up(r.pl) }}>{pFmt(r.pl)} {"\u00b7"} {sgn(r.ret)}{Math.abs(r.ret).toFixed(1)}%</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
     return (
       <>
         <Card style={{ padding: 14, borderRadius: 20 }}>
@@ -4604,11 +4621,13 @@ function StockPortfolio({ holdings, setHoldings }) {
           </div>
         </Card>
         <Card style={{ padding: 14, borderRadius: 20 }}>
-          <div style={capStyle}>What this means</div>
-          <div style={{ fontSize: 13.5, color: INK, lineHeight: 1.5, fontWeight: 650, marginTop: 6 }}>{allPl >= 0 ? "You are in profit by" : "You are in loss by"} <span style={{ fontFamily: mono, color: up(allPl) }}>{pFmt(allPl)}</span> across {pItems.length} {pItems.length === 1 ? "holding" : "holdings"}.</div>
-          {best && best.pl > 0 && <div style={{ fontSize: 13, color: TEAL, marginTop: 8, fontWeight: 700 }}>Best: {best.label} {pFmt(best.pl)}</div>}
-          {losers.length === 0 ? <div style={{ fontSize: 13, color: TEAL, marginTop: 6, fontWeight: 700 }}>No holding is in loss.</div> : losers.slice(0, 3).map((x) => <div key={x.id} style={{ fontSize: 13, color: CORAL, marginTop: 6, lineHeight: 1.45, fontWeight: 600 }}>In loss: {x.label} {pFmt(x.pl)}</div>)}
-          <div style={{ fontSize: 11, color: INK_FAINT, marginTop: 10, lineHeight: 1.4 }}>Profit = current value minus invested amount. Percentages show each part's share of your total profit and loss; a minus means that part is in loss. Prices can be about 15 min late.</div>
+          <div style={capStyle}>5. High and low performance</div>
+          <div style={{ fontSize: 12, color: INK_FAINT, marginTop: 3 }}>Ranked by return % on the amount invested</div>
+          {perfBlock("Stocks and ETFs \u2014 high performance", perfHi, TEAL)}
+          {perfBlock("Stocks and ETFs \u2014 low performance", perfLo, CORAL)}
+          {perfBlock("Sectors \u2014 high performance", secHi, TEAL)}
+          {perfBlock("Sectors \u2014 low performance", secLo, CORAL)}
+          <div style={{ fontSize: 11, color: INK_FAINT, marginTop: 12, lineHeight: 1.4 }}>Profit = current value minus invested amount. Percentages in the sector cards show each part's share of your total profit and loss; a minus means that part is in loss.</div>
         </Card>
       </>
     );
@@ -4623,8 +4642,7 @@ function StockPortfolio({ holdings, setHoldings }) {
         </div>
         {list.some((h) => Number(h.prev) > 0) && <div style={{ marginTop: 10, fontSize: 12.5, color: INK_DIM }}>Today <b style={{ fontFamily: mono, color: up(dayPl) }}>{sgn(dayPl)}{inr(Math.abs(dayPl))}</b></div>}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 10 }}>
-          <span style={{ fontSize: 11.5, color: INK_FAINT, lineHeight: 1.35 }}>{lastAt ? `Prices updated ${fmtTime(lastAt)}` : "Prices not updated yet"}{" \u00b7 can be about 15 min late"}</span>
-          <button type="button" onClick={() => refresh(false)} disabled={refreshing || !list.some((h) => h.symbol || h.schemeCode)} style={{ flexShrink: 0, display: "flex", alignItems: "center", gap: 5, border: `1px solid ${LINE}`, background: "transparent", color: BRASS, borderRadius: 980, padding: "6px 12px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", opacity: refreshing || !list.some((h) => h.symbol || h.schemeCode) ? 0.5 : 1 }}><RefreshCw size={14} /> {refreshing ? "Refreshing…" : "Refresh"}</button>
+          <span style={{ fontSize: 11.5, color: INK_FAINT, lineHeight: 1.35 }}>{lastAt ? `Prices updated ${fmtTime(lastAt)}` : "Prices not updated yet"}{" \u00b7 updates every 1 min"}</span>
         </div>
         {refreshMsg && <div style={{ fontSize: 12, color: CORAL, marginTop: 6, lineHeight: 1.4 }}>{refreshMsg}</div>}
       </Card>
