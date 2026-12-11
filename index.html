@@ -4056,6 +4056,37 @@ async function stockSearch(q) {
     name: x.longname || x.shortname || x.symbol, type: x.quoteType === "ETF" ? "ETF" : "EQUITY", sector: x.quoteType === "ETF" ? stockEtfSector(x.longname || x.shortname) : stockNormSector(x.sector, x.industry),
   }));
 }
+const STOCK_ETF_CATALOG = [
+  ["NIFTYBEES", "Nippon India ETF Nifty 50 BeES"], ["JUNIORBEES", "Nippon India ETF Nifty Next 50 Junior BeES"], ["BANKBEES", "Nippon India ETF Nifty Bank BeES"], ["ITBEES", "Nippon India ETF Nifty IT"],
+  ["PSUBNKBEES", "Nippon India ETF Nifty PSU Bank BeES"], ["GOLDBEES", "Nippon India ETF Gold BeES"], ["SILVERBEES", "Nippon India ETF Silver BeES"], ["LIQUIDBEES", "Nippon India ETF Liquid BeES"],
+  ["CPSEETF", "CPSE ETF (Nippon India)"], ["SHARIABEES", "Nippon India ETF Nifty 50 Shariah BeES"], ["HNGSNGBEES", "Nippon India ETF Hang Seng BeES"], ["PHARMABEES", "Nippon India ETF Nifty Pharma"],
+  ["INFRABEES", "Nippon India ETF Nifty Infra BeES"], ["CONSUMBEES", "Nippon India ETF Nifty India Consumption"],
+  ["MON100", "Motilal Oswal Nasdaq 100 ETF"], ["MAFANG", "Mirae Asset NYSE FANG+ ETF"], ["MOM100", "Motilal Oswal Nifty Midcap 100 ETF"],
+  ["SETFNIF50", "SBI ETF Nifty 50"], ["SETFNIFBK", "SBI ETF Nifty Bank"],
+  ["NIFTYIETF", "ICICI Prudential Nifty 50 ETF"], ["BANKIETF", "ICICI Prudential Nifty Bank ETF"], ["ICICIB22", "ICICI Prudential BHARAT 22 ETF"], ["GOLDIETF", "ICICI Prudential Gold ETF"], ["SILVERIETF", "ICICI Prudential Silver ETF"],
+  ["HDFCNIFTY", "HDFC Nifty 50 ETF"], ["HDFCSENSEX", "HDFC BSE Sensex ETF"], ["HDFCGOLD", "HDFC Gold ETF"],
+  ["KOTAKNIFTY", "Kotak Nifty 50 ETF"], ["KOTAKBKETF", "Kotak Nifty Bank ETF"], ["KOTAKGOLD", "Kotak Gold ETF"],
+  ["UTINIFTETF", "UTI Nifty 50 ETF"], ["UTISENSETF", "UTI BSE Sensex ETF"], ["LICNETFN50", "LIC MF Nifty 50 ETF"],
+];
+function stockLocalEtfs(term) {
+  const toks = String(term || "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  if (!toks.length) return [];
+  return STOCK_ETF_CATALOG.filter((e) => { const hay = (e[0] + " " + e[1]).toLowerCase(); return toks.every((t) => hay.indexOf(t) >= 0); }).slice(0, 8).map((e) => ({ symbol: e[0] + ".NS", code: e[0], exchange: "NSE", name: e[1], type: "ETF", sector: stockEtfSector(e[1]) }));
+}
+// Saved ETF names + online search + "try this code" fallback, so a missing stock/ETF can still be added.
+async function stockFind(term) {
+  const local = stockLocalEtfs(term);
+  let remote = [], failed = false;
+  try { remote = await stockSearch(term); } catch (e) { failed = true; }
+  const seen = {}, out = [];
+  local.concat(remote).forEach((r) => { if (!seen[r.symbol]) { seen[r.symbol] = true; out.push(r); } });
+  const t = String(term || "").trim();
+  if (/^[A-Za-z0-9&-]{2,20}$/.test(t) && out.length < 3) {
+    const code = t.toUpperCase();
+    [["NSE", ".NS"], ["BSE", ".BO"]].forEach((x) => { const sym = code + x[1]; if (!seen[sym]) out.push({ symbol: sym, code, exchange: x[0], name: "", type: "", sector: "", guess: true }); });
+  }
+  return { list: out, failed };
+}
 async function stockQuote(symbol) {
   const j = await stockHttpJson("https://query1.finance.yahoo.com/v8/finance/chart/" + encodeURIComponent(symbol) + "?interval=1d&range=1d");
   const m = j && j.chart && j.chart.result && j.chart.result[0] && j.chart.result[0].meta;
@@ -4111,8 +4142,7 @@ function StockPortfolio({ holdings, setHoldings }) {
     const my = ++reqRef.current;
     setSearching(true); setSearchErr("");
     const t = setTimeout(() => {
-      stockSearch(term).then((r) => { if (reqRef.current === my) { setResults(r); setSearching(false); if (r.length === 0) setSearchErr("No NSE/BSE stock found for this."); } })
-        .catch(() => { if (reqRef.current === my) { setResults([]); setSearching(false); setSearchErr("Could not search. Check your internet, or add the stock manually."); } });
+      stockFind(term).then((o) => { if (reqRef.current === my) { setResults(o.list); setSearching(false); setSearchErr(o.list.length === 0 ? (o.failed ? "Could not search. Check your internet, or add the stock manually." : "No NSE/BSE stock found for this.") : o.failed ? "Online search is not working now. Showing saved ETF names and your typed code." : ""); } });
     }, 450);
     return () => clearTimeout(t);
   }, [q, picked]);
@@ -4120,7 +4150,7 @@ function StockPortfolio({ holdings, setHoldings }) {
     const info = STOCK_KNOWN[r.code] || [];
     const base = { ...r, sector: r.sector || info[0] || "Other", price: 0, prev: 0, loading: true, err: false };
     setPicked(base); setResults([]); setTypedPrice("");
-    stockQuote(r.symbol).then((p) => setPicked((c) => (c && c.symbol === r.symbol ? { ...c, price: p.price, prev: p.prev, name: c.name || p.name, loading: false } : c)))
+    stockQuote(r.symbol).then((p) => setPicked((c) => { if (!(c && c.symbol === r.symbol)) return c; const nm = c.name || p.name || c.code; const etf = c.type === "ETF" || /\bETF\b|BeES|\bFUND\b/i.test(nm); return { ...c, price: p.price, prev: p.prev, name: nm, type: etf ? "ETF" : (c.type || "EQUITY"), sector: etf && (!c.sector || c.sector === "Other") ? stockEtfSector(nm) : c.sector, loading: false }; }))
       .catch(() => setPicked((c) => (c && c.symbol === r.symbol ? { ...c, loading: false, err: true } : c)));
   };
   const nQty = parseFloat(qty) || 0, nBuy = parseFloat(buy) || 0;
@@ -4134,7 +4164,7 @@ function StockPortfolio({ holdings, setHoldings }) {
       item = { id: "st" + Date.now(), symbol: "", code: "", exchange: "", name: nm, sector: "Other", qty: nQty, avg: nBuy, price: parseFloat(mPrice) || nBuy, prev: 0, priceAt: now };
     } else {
       const price = picked.price > 0 ? picked.price : parseFloat(typedPrice) || nBuy;
-      item = { id: "st" + Date.now(), symbol: picked.symbol, code: picked.code, exchange: picked.exchange, name: picked.name, sector: picked.sector || "Other", kind: picked.type === "ETF" ? "ETF" : "", qty: nQty, avg: nBuy, price, prev: picked.prev || 0, priceAt: now };
+      item = { id: "st" + Date.now(), symbol: picked.symbol, code: picked.code, exchange: picked.exchange, name: picked.name || picked.code, sector: picked.sector || "Other", kind: picked.type === "ETF" ? "ETF" : "", qty: nQty, avg: nBuy, price, prev: picked.prev || 0, priceAt: now };
     }
     setHoldings((prev) => {
       const cur = Array.isArray(prev) ? prev.filter((x) => x && typeof x === "object") : [];
@@ -4205,7 +4235,7 @@ function StockPortfolio({ holdings, setHoldings }) {
                 <button key={r.symbol} type="button" onClick={() => pick(r)} style={{ display: "flex", alignItems: "center", gap: 10, background: "transparent", border: "none", borderTop: `1px solid ${LINE}`, padding: "9px 0", textAlign: "left", cursor: "pointer", fontFamily: "inherit" }}>
                   <StockLogo h={r} size={36} />
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 14, fontWeight: 700, color: INK, overflowWrap: "anywhere" }}>{r.name}</div>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: INK, overflowWrap: "anywhere" }}>{r.guess ? `Try "${r.code}" as ${r.exchange} code` : r.name}</div>
                     <div style={{ fontSize: 12, color: INK_FAINT, marginTop: 1 }}>{r.code} {"\u00b7"} {r.exchange}{r.type === "ETF" ? " \u00b7 ETF" : ""}</div>
                   </div>
                 </button>
