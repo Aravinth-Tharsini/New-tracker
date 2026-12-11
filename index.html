@@ -4228,6 +4228,7 @@ function StockPortfolio({ holdings, setHoldings }) {
   const [delId, setDelId] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshMsg, setRefreshMsg] = useState("");
+  const [checkedAt, setCheckedAt] = useState("");
   const reqRef = useRef(0);
   const autoRef = useRef(false);
   const resetAdd = () => { setQ(""); setResults([]); setSearchErr(""); setPicked(null); setManual(false); setMName(""); setMPrice(""); setQty(""); setBuy(""); setTypedPrice(""); };
@@ -4300,8 +4301,16 @@ function StockPortfolio({ holdings, setHoldings }) {
     const got = {};
     await Promise.all(targets.map((h) => (h.schemeCode ? mfLatest(h.schemeCode) : stockQuote(h.symbol)).then((p) => { got[h.id] = p; }).catch(() => {})));
     const n = Object.keys(got).length;
-    if (n > 0) { const now = new Date().toISOString(); setHoldings((prev) => (Array.isArray(prev) ? prev : []).map((x) => (x && got[x.id] ? { ...x, price: got[x.id].price, prev: got[x.id].prev || x.prev, priceAt: now, ...(got[x.id].itype === "ETF" && x.kind !== "ETF" ? { kind: "ETF" } : {}) } : x))); }
-    setRefreshMsg(n === targets.length ? "" : n > 0 ? `Updated ${n} of ${targets.length}. Others kept their last price.` : "Could not get prices now. Showing the last saved price.");
+    if (n > 0) {
+      const now = new Date().toISOString();
+      setCheckedAt(now);
+      // Only save when something really changed, so the 1-minute auto update does not rewrite and re-sync your data every time.
+      const changed = {};
+      targets.forEach((h) => { const g = got[h.id]; if (g && (g.price !== Number(h.price) || (g.prev && g.prev !== Number(h.prev)) || (g.itype === "ETF" && h.kind !== "ETF"))) changed[h.id] = g; });
+      if (Object.keys(changed).length > 0) setHoldings((prev) => (Array.isArray(prev) ? prev : []).map((x) => (x && changed[x.id] ? { ...x, price: changed[x.id].price, prev: changed[x.id].prev || x.prev, priceAt: now, ...(changed[x.id].itype === "ETF" && x.kind !== "ETF" ? { kind: "ETF" } : {}) } : x)));
+    }
+    // The 1-minute auto update stays quiet; a short note shows only when nothing at all could be fetched.
+    setRefreshMsg(n > 0 ? "" : silent ? "" : "Could not get prices now. Showing the last saved price.");
     setRefreshing(false);
   };
   // Prices update by themselves: once when this page opens, then every 1 minute while the app is open.
@@ -4316,7 +4325,7 @@ function StockPortfolio({ holdings, setHoldings }) {
   const value = list.reduce((a, h) => a + stockValueOf(h), 0);
   const pl = value - invested, plPct = invested > 0 ? (pl / invested) * 100 : 0;
   const dayPl = list.reduce((a, h) => a + (Number(h.prev) > 0 && Number(h.price) > 0 ? (Number(h.qty) || 0) * (Number(h.price) - Number(h.prev)) : 0), 0);
-  const lastAt = list.reduce((m, h) => (h.priceAt && h.priceAt > m ? h.priceAt : m), "");
+  const lastAt = list.reduce((m, h) => (h.priceAt && h.priceAt > m ? h.priceAt : m), checkedAt);
   const up = (v) => (v >= 0 ? TEAL : CORAL);
   const sgn = (v) => (v >= 0 ? "+" : "\u2212");
   const tabBtn = (k, l) => <button key={k} type="button" onClick={() => setView(k)} style={{ flex: 1, minWidth: 0, border: "none", borderRadius: 11, padding: "8px 4px", fontSize: 13.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", background: view === k ? PANEL : "transparent", color: view === k ? INK : INK_FAINT, boxShadow: view === k ? "0 1px 4px rgba(0,0,0,.10)" : "none" }}>{l}</button>;
@@ -4411,7 +4420,7 @@ function StockPortfolio({ holdings, setHoldings }) {
           <StockLogo h={h} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 14.5, fontWeight: 750, color: INK, lineHeight: 1.25, overflowWrap: "anywhere" }}>{h.name}</div>
-            <div style={{ fontSize: 12, color: INK_FAINT, marginTop: 2 }}>{h.kind === "MF" ? "Mutual fund \u00b7 " : h.code ? `${h.code} \u00b7 ${h.exchange}${h.kind === "ETF" ? " \u00b7 ETF" : ""} \u00b7 ` : ""}{qn} {h.kind === "MF" ? "units" : qn === 1 ? "share" : "shares"} {"\u00b7"} avg {stockPrice(avg)}</div>
+            <div style={{ fontSize: 12, color: INK_FAINT, marginTop: 2 }}>{h.kind === "MF" ? "Mutual fund \u00b7 " : h.code ? `${h.code} \u00b7 ${h.exchange}${stockKindOf(h) === "etf" ? " \u00b7 ETF" : ""} \u00b7 ` : ""}{qn} {h.kind === "MF" ? "units" : qn === 1 ? "share" : "shares"} {"\u00b7"} avg {stockPrice(avg)}</div>
           </div>
           <div style={{ textAlign: "right", flexShrink: 0 }}>
             <div style={{ fontFamily: mono, fontSize: 14.5, fontWeight: 800, color: INK }}>{inr(cur)}</div>
