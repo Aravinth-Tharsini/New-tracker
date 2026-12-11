@@ -3239,7 +3239,7 @@ const CATEGORY_DEFS = [
   { id: "myday", label: "My Day", icon: Users },
   { id: "finance", label: "Finance", icon: Wallet },
   { id: "financegoals", label: "Financial Goals", icon: Target },
-  { id: "stocks", label: "Stock Investment", icon: TrendingUp },
+  { id: "stocks", label: "Investments", icon: TrendingUp },
   { id: "allocation", label: "Monthly Allocation", icon: PiggyBank },
   { id: "career", label: "Career Growth", icon: Briefcase },
   { id: "health", label: "Health", icon: HeartPulse },
@@ -3253,7 +3253,7 @@ const PLANNER_CATEGORY_META = {
   myday: { desc: "Plan your day and track your activities", fg: "#6D28D9", bg: "rgba(109,40,217,0.14)" },
   finance: { desc: "Manage income, expenses and budget", fg: "#0F9D58", bg: "rgba(15,157,88,0.14)" },
   financegoals: { desc: "Set goals and build your future", fg: "#C88A12", bg: "rgba(200,138,18,0.16)" },
-  stocks: { desc: "Track your NSE/BSE shares and how your money is spread", fg: "#16A34A", bg: "rgba(22,163,74,0.14)" },
+  stocks: { desc: "Stocks, ETFs and mutual funds with allocation", fg: "#16A34A", bg: "rgba(22,163,74,0.14)" },
   allocation: { desc: "Split your month into expenses and savings", fg: "#0891B2", bg: "rgba(8,145,178,0.14)" },
   career: { desc: "Track skills, goals and your progress", fg: "#2563EB", bg: "rgba(37,99,235,0.13)" },
   health: { desc: "Take care of your health and wellness", fg: "#DB2777", bg: "rgba(219,39,119,0.13)" },
@@ -3991,7 +3991,7 @@ function AllocChart({ cats, months, monthLabels }) {
 // ---- end AllocChart ----
 
 // ---- Stock Investment (Planner -> Money): NSE/BSE holdings, current prices and diversification ----
-const STOCK_SECTOR_OPTIONS = ["Banking & Finance", "IT & Tech", "Pharma & Health", "Auto & Consumer", "FMCG", "Energy", "Metals & Materials", "Industrials", "Power & Utilities", "Realty", "Telecom & Media", "ETF / Index Fund", "Gold & Silver", "Other"];
+const STOCK_SECTOR_OPTIONS = ["Banking & Finance", "IT & Tech", "Pharma & Health", "Auto & Consumer", "FMCG", "Energy", "Metals & Materials", "Industrials", "Power & Utilities", "Realty", "Telecom & Media", "Gold & Silver", "Diversified / Index", "International", "Debt & Liquid", "Hybrid", "Other"];
 const STOCK_COLORS = ["#0071E3", "#34C759", "#FF9500", "#AF52DE", "#FF3B30", "#00B8D9", "#EC4899", "#8E8E93"];
 // Well-known NSE codes: [sector, website used only for the small logo]. Anything else shows letters and "Other" (editable).
 const STOCK_KNOWN = {
@@ -4011,18 +4011,68 @@ function stockNormSector(sector, industry) {
   const map = { "financial services": "Banking & Finance", "technology": "IT & Tech", "healthcare": "Pharma & Health", "consumer cyclical": "Auto & Consumer", "consumer defensive": "FMCG", "energy": "Energy", "basic materials": "Metals & Materials", "industrials": "Industrials", "utilities": "Power & Utilities", "real estate": "Realty", "communication services": "Telecom & Media" };
   return map[s] || "";
 }
-function stockEtfSector(name) { return /gold|silver/i.test(String(name || "")) ? "Gold & Silver" : "ETF / Index Fund"; }
-const STOCK_AMC_DOMAINS = [[/nippon|bharat 22|cpse|benchmark|reliance (nifty|etf|gold|bank)/i, "nipponindiaim.com"], [/sbi/i, "sbimf.com"], [/icici/i, "icicipruamc.com"], [/hdfc/i, "hdfcfund.com"], [/kotak/i, "kotakmf.com"], [/\buti\b/i, "utimf.com"], [/axis/i, "axismf.com"], [/mirae/i, "miraeassetmf.co.in"], [/motilal/i, "motilaloswalamc.com"], [/birla|absl/i, "mutualfund.adityabirlacapital.com"], [/\bdsp\b/i, "dspim.com"], [/tata/i, "tatamutualfund.com"], [/edelweiss|bandhan/i, "bandhanmf.com"], [/invesco/i, "invescomutualfund.com"], [/\blic\b/i, "licmf.com"], [/quantum/i, "quantumamc.com"], [/zerodha/i, "zerodhafundhouse.com"], [/groww/i, "growwmf.in"], [/navi/i, "navimutualfund.com"]];
+function stockThemeFromName(nm) {
+  const n = String(nm || "").toLowerCase();
+  if (/gold|silver|bullion/.test(n)) return "Gold & Silver";
+  if (/liquid|overnight|gilt|g-sec|treasury|money market|\bdebt\b|\bbond|\bsdl\b|t-bill|ultra short|short term|low duration/.test(n)) return "Debt & Liquid";
+  if (/nasdaq|s&p 500|hang seng|fang|\bus\b|international|global|\bworld|china|overseas|europe|japan/.test(n)) return "International";
+  if (/\bit\b|information tech|software|technolog|digital/.test(n)) return "IT & Tech";
+  if (/pharma|health|hospital|medic|\bdrug|life ?science/.test(n)) return "Pharma & Health";
+  if (/bank|financial|finserv|nbfc|insurance|capital market/.test(n)) return "Banking & Finance";
+  if (/\bauto\b|automobile|mobility|\bev\b|consumption|consumer|retail/.test(n)) return "Auto & Consumer";
+  if (/fmcg|\bfood|beverage/.test(n)) return "FMCG";
+  if (/metal|mining|steel|commodit|material|chemical|cement/.test(n)) return "Metals & Materials";
+  if (/energy|\boil\b|\bgas\b|petro|coal/.test(n)) return "Energy";
+  if (/\bpower\b|utilit/.test(n)) return "Power & Utilities";
+  if (/infra|industrial|capital goods|manufactur|defence|railway/.test(n)) return "Industrials";
+  if (/realty|real estate|reit/.test(n)) return "Realty";
+  if (/telecom|media|communication/.test(n)) return "Telecom & Media";
+  return "";
+}
+function stockEtfSector(name) { return stockThemeFromName(name) || "Diversified / Index"; }
+function stockInferSector(name) {
+  const n = String(name || "").toLowerCase();
+  if (/bank|financ|finserv|insurance|capital|housing|credit|nbfc|securities|asset management/.test(n)) return "Banking & Finance";
+  if (/consultancy|infotech|infosys|software|technolog|systems|\binfo\b|digital|computer|data/.test(n)) return "IT & Tech";
+  if (/pharma|laborator|\blabs\b|healthcare|hospital|drug|biotech|medical|diagnost|life ?science/.test(n)) return "Pharma & Health";
+  if (/motors|\bauto\b|tyre|automotive|vehicle|bikes?\b/.test(n)) return "Auto & Consumer";
+  if (/steel|metal|alumin|cement|mining|chemical|paint|fertili|\bzinc|copper|ferro/.test(n)) return "Metals & Materials";
+  if (/\bpower\b|electric|utilit|transmission/.test(n)) return "Power & Utilities";
+  if (/\boil\b|\bgas\b|petro|refiner|coal|energy|solar|green|renewable/.test(n)) return "Energy";
+  if (/realty|estate|developer|propert/.test(n)) return "Realty";
+  if (/\bfood|beverage|consumer|tobacco|biscuit|dairy|agro|\btea\b|coffee|sugar|hotel|retail/.test(n)) return "FMCG";
+  if (/telecom|communication|media|entertain|broadcast|network/.test(n)) return "Telecom & Media";
+  if (/engineer|infra|construction|industries|shipyard|\bports?\b|logistic|defence|aerospace|railway|\bcables?\b|machinery|electricals?/.test(n)) return "Industrials";
+  return "";
+}
+function mfSector(name, cat) {
+  const c = String(cat || "").toLowerCase();
+  if (/debt|liquid|overnight|gilt|money market|income|duration|credit risk|floater|banking and psu|corporate bond/.test(c)) return "Debt & Liquid";
+  if (/hybrid/.test(c)) return "Hybrid";
+  return stockThemeFromName(name) || (/overseas/.test(c) ? "International" : "Diversified / Index");
+}
+function stockKindOf(h) { return h && h.kind === "MF" ? "mf" : h && (h.kind === "ETF" || h.type === "ETF") ? "etf" : "stock"; }
+function stockAutoSector(h) {
+  const nm = String((h && h.name) || "");
+  const k = stockKindOf(h);
+  if (k === "mf") return mfSector(nm, h.cat);
+  if (k === "etf") return stockEtfSector(nm);
+  const known = STOCK_KNOWN[stockCodeOf(h)];
+  if (known) return known[0];
+  if (h && h.sector && STOCK_SECTOR_OPTIONS.indexOf(h.sector) >= 0 && h.sector !== "Other") return h.sector;
+  return stockInferSector(nm) || "Other";
+}
+const STOCK_AMC_DOMAINS = [[/parag parikh|ppfas/i, "ppfas.com"], [/\bquant\b/i, "quantmutual.com"], [/franklin|templeton/i, "franklintempletonindia.com"], [/canara/i, "canararobeco.com"], [/sundaram/i, "sundarammutual.com"], [/hsbc/i, "assetmanagement.hsbc.co.in"], [/baroda|bnp/i, "barodabnpparibasmf.in"], [/pgim/i, "pgimindiamf.com"], [/whiteoak/i, "whiteoakindia.com"], [/mahindra/i, "mahindramanulife.com"], [/\bunion\b/i, "unionmf.com"], [/\biti\b/i, "itiamc.com"], [/bank of india|boi/i, "boiaxa-im.com"], [/nippon|bharat 22|cpse|benchmark|reliance (nifty|etf|gold|bank)/i, "nipponindiaim.com"], [/sbi/i, "sbimf.com"], [/icici/i, "icicipruamc.com"], [/hdfc/i, "hdfcfund.com"], [/kotak/i, "kotakmf.com"], [/\buti\b/i, "utimf.com"], [/axis/i, "axismf.com"], [/mirae/i, "miraeassetmf.co.in"], [/motilal/i, "motilaloswalamc.com"], [/birla|absl/i, "mutualfund.adityabirlacapital.com"], [/\bdsp\b/i, "dspim.com"], [/tata/i, "tatamutualfund.com"], [/edelweiss|bandhan/i, "bandhanmf.com"], [/invesco/i, "invescomutualfund.com"], [/\blic\b/i, "licmf.com"], [/quantum/i, "quantumamc.com"], [/zerodha/i, "zerodhafundhouse.com"], [/groww/i, "growwmf.in"], [/navi/i, "navimutualfund.com"]];
 function stockDomainOf(h) {
   if (!h) return "";
   if (h.domain) return h.domain;
   const k = STOCK_KNOWN[stockCodeOf(h)];
   if (k && k[1]) return k[1];
-  if (h.kind === "ETF" || h.type === "ETF") { const nm = String(h.name || "") + " " + String(h.code || ""); const hit = STOCK_AMC_DOMAINS.find((a) => a[0].test(nm)); if (hit) return hit[1]; }
+  if (h.kind === "ETF" || h.type === "ETF" || h.kind === "MF" || h.mf) { const nm = String(h.name || "") + " " + String(h.code || "") + " " + String(h.house || ""); const hit = STOCK_AMC_DOMAINS.find((a) => a[0].test(nm)); if (hit) return hit[1]; }
   return "";
 }
 function stockCodeOf(h) { return String((h && (h.code || h.symbol)) || "").replace(/\.(NS|BO)$/i, "").toUpperCase(); }
-function stockSectorOf(h) { return (h && h.sector) || (STOCK_KNOWN[stockCodeOf(h)] || [])[0] || "Other"; }
+function stockSectorOf(h) { return (h && h.sectorSet) || stockAutoSector(h || {}); }
 function stockValueOf(h) { const q = Number(h && h.qty) || 0; const p = Number(h && h.price) || Number(h && h.avg) || 0; return q * p; }
 function stockPrice(n) { return "\u20B9" + (Number(n) || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 function stockPct(p) { return p > 0 && p < 1 ? "<1%" : Math.round(p) + "%"; }
@@ -4094,6 +4144,24 @@ async function stockQuote(symbol) {
   if (!(price > 0)) throw new Error("no price");
   return { price, prev: Number(m.chartPreviousClose || m.previousClose) || 0, name: m.longName || m.shortName || "" };
 }
+async function mfSearch(q) {
+  const j = await stockHttpJson("https://api.mfapi.in/mf/search?q=" + encodeURIComponent(q));
+  const score = (n) => (/direct/i.test(n) ? 2 : 0) + (/growth/i.test(n) ? 2 : 0) - (/idcw|dividend|payout|bonus|segregated/i.test(n) ? 3 : 0);
+  return (Array.isArray(j) ? j : []).filter((x) => x && x.schemeCode && x.schemeName).map((x) => ({ schemeCode: String(x.schemeCode), name: String(x.schemeName), mf: true, type: "MF" })).sort((a, b) => score(b.name) - score(a.name)).slice(0, 10);
+}
+async function mfFind(term) {
+  let list = [], failed = false;
+  try { list = await mfSearch(term); } catch (e) { failed = true; }
+  return { list, failed };
+}
+async function mfLatest(code) {
+  const j = await stockHttpJson("https://api.mfapi.in/mf/" + encodeURIComponent(code) + "/latest");
+  const d = j && j.data && j.data[0];
+  const nav = d ? parseFloat(d.nav) : 0;
+  if (!(nav > 0)) throw new Error("no nav");
+  const m = (j && j.meta) || {};
+  return { price: nav, prev: 0, name: m.scheme_name || "", cat: m.scheme_category || "", house: m.fund_house || "" };
+}
 function StockLogo({ h, size = 40 }) {
   const code = stockCodeOf(h);
   const dom = stockDomainOf(h);
@@ -4107,6 +4175,8 @@ function StockLogo({ h, size = 40 }) {
 function StockPortfolio({ holdings, setHoldings }) {
   const list = (Array.isArray(holdings) ? holdings : []).filter((h) => h && typeof h === "object");
   const [view, setView] = useState("holdings");
+  const [addKind, setAddKind] = useState("stock");
+  const [basis, setBasis] = useState("invested");
   const [adding, setAdding] = useState(false);
   const [q, setQ] = useState("");
   const [results, setResults] = useState([]);
@@ -4142,11 +4212,17 @@ function StockPortfolio({ holdings, setHoldings }) {
     const my = ++reqRef.current;
     setSearching(true); setSearchErr("");
     const t = setTimeout(() => {
-      stockFind(term).then((o) => { if (reqRef.current === my) { setResults(o.list); setSearching(false); setSearchErr(o.list.length === 0 ? (o.failed ? "Could not search. Check your internet, or add the stock manually." : "No NSE/BSE stock found for this.") : o.failed ? "Online search is not working now. Showing saved ETF names and your typed code." : ""); } });
+      (addKind === "mf" ? mfFind : stockFind)(term).then((o) => { if (reqRef.current === my) { setResults(o.list); setSearching(false); setSearchErr(o.list.length === 0 ? (o.failed ? "Could not search. Check your internet, or add the stock manually." : "No NSE/BSE stock found for this.") : o.failed ? "Online search is not working now. Showing saved ETF names and your typed code." : ""); } });
     }, 450);
     return () => clearTimeout(t);
-  }, [q, picked]);
+  }, [q, picked, addKind]);
   const pick = (r) => {
+    if (r.mf) {
+      setPicked({ ...r, price: 0, prev: 0, loading: true, err: false }); setResults([]); setTypedPrice("");
+      mfLatest(r.schemeCode).then((p) => setPicked((c) => (c && c.schemeCode === r.schemeCode ? { ...c, price: p.price, name: p.name || c.name, cat: p.cat, house: p.house, loading: false } : c)))
+        .catch(() => setPicked((c) => (c && c.schemeCode === r.schemeCode ? { ...c, loading: false, err: true } : c)));
+      return;
+    }
     const info = STOCK_KNOWN[r.code] || [];
     const base = { ...r, sector: r.sector || info[0] || "Other", price: 0, prev: 0, loading: true, err: false };
     setPicked(base); setResults([]); setTypedPrice("");
@@ -4159,7 +4235,10 @@ function StockPortfolio({ holdings, setHoldings }) {
     if (!canSave) return;
     const now = new Date().toISOString();
     let item;
-    if (manual) {
+    if (picked && picked.mf && !manual) {
+      const price = picked.price > 0 ? picked.price : parseFloat(typedPrice) || nBuy;
+      item = { id: "st" + Date.now(), kind: "MF", schemeCode: picked.schemeCode, symbol: "", code: "", exchange: "", name: picked.name, cat: picked.cat || "", house: picked.house || "", qty: nQty, avg: nBuy, price, prev: 0, priceAt: now };
+    } else if (manual) {
       const nm = mName.trim();
       item = { id: "st" + Date.now(), symbol: "", code: "", exchange: "", name: nm, sector: "Other", qty: nQty, avg: nBuy, price: parseFloat(mPrice) || nBuy, prev: 0, priceAt: now };
     } else {
@@ -4168,7 +4247,7 @@ function StockPortfolio({ holdings, setHoldings }) {
     }
     setHoldings((prev) => {
       const cur = Array.isArray(prev) ? prev.filter((x) => x && typeof x === "object") : [];
-      const same = cur.find((x) => (item.symbol && x.symbol === item.symbol) || (!item.symbol && !x.symbol && String(x.name || "").toLowerCase() === item.name.toLowerCase()));
+      const same = cur.find((x) => (item.symbol && x.symbol === item.symbol) || (item.schemeCode && x.schemeCode === item.schemeCode) || (!item.symbol && !item.schemeCode && !x.symbol && !x.schemeCode && String(x.name || "").toLowerCase() === item.name.toLowerCase()));
       if (!same) return [...cur, item];
       const totQty = (Number(same.qty) || 0) + item.qty;
       const avg = totQty > 0 ? Math.round((((Number(same.qty) || 0) * (Number(same.avg) || 0) + item.qty * item.avg) / totQty) * 100) / 100 : item.avg;
@@ -4180,16 +4259,16 @@ function StockPortfolio({ holdings, setHoldings }) {
   const saveEdit = () => {
     const nq = parseFloat(eQty), nb = parseFloat(eBuy), np = parseFloat(ePrice);
     if (!(nq > 0) || !(nb > 0)) return;
-    setHoldings((prev) => (Array.isArray(prev) ? prev : []).map((x) => (x && x.id === editId ? { ...x, qty: nq, avg: nb, price: np > 0 ? np : x.price, sector: eSector, domain: String(eDomain || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0], ...(np > 0 && np !== x.price ? { priceAt: new Date().toISOString() } : {}) } : x)));
+    setHoldings((prev) => (Array.isArray(prev) ? prev : []).map((x) => (x && x.id === editId ? { ...x, qty: nq, avg: nb, price: np > 0 ? np : x.price, sectorSet: eSector !== stockAutoSector(x) ? eSector : undefined, domain: String(eDomain || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0], ...(np > 0 && np !== x.price ? { priceAt: new Date().toISOString() } : {}) } : x)));
     setEditId(null);
   };
   const delHolding = (id) => { setHoldings((prev) => (Array.isArray(prev) ? prev : []).filter((x) => x && x.id !== id)); setDelId(null); if (editId === id) setEditId(null); };
   const refresh = async (silent) => {
-    const targets = list.filter((h) => h.symbol);
+    const targets = list.filter((h) => h.symbol || h.schemeCode);
     if (targets.length === 0 || refreshing) return;
     setRefreshing(true); if (!silent) setRefreshMsg("");
     const got = {};
-    await Promise.all(targets.map((h) => stockQuote(h.symbol).then((p) => { got[h.id] = p; }).catch(() => {})));
+    await Promise.all(targets.map((h) => (h.schemeCode ? mfLatest(h.schemeCode) : stockQuote(h.symbol)).then((p) => { got[h.id] = p; }).catch(() => {})));
     const n = Object.keys(got).length;
     if (n > 0) { const now = new Date().toISOString(); setHoldings((prev) => (Array.isArray(prev) ? prev : []).map((x) => (x && got[x.id] ? { ...x, price: got[x.id].price, prev: got[x.id].prev || x.prev, priceAt: now } : x))); }
     setRefreshMsg(n === targets.length ? "" : n > 0 ? `Updated ${n} of ${targets.length}. Others kept their last price.` : "Could not get prices now. Showing the last saved price.");
@@ -4198,7 +4277,7 @@ function StockPortfolio({ holdings, setHoldings }) {
   useEffect(() => {
     if (autoRef.current) return;
     autoRef.current = true;
-    const old = list.some((h) => h.symbol && (!h.priceAt || Date.now() - new Date(h.priceAt).getTime() > 5 * 60000));
+    const old = list.some((h) => (h.symbol || h.schemeCode) && (!h.priceAt || Date.now() - new Date(h.priceAt).getTime() > 5 * 60000));
     if (old) refresh(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -4225,24 +4304,29 @@ function StockPortfolio({ holdings, setHoldings }) {
         <button type="button" onClick={() => { resetAdd(); setAdding(false); }} aria-label="Close" style={{ background: "transparent", border: "none", color: INK_FAINT, cursor: "pointer", padding: 2, display: "flex" }}><X size={18} /></button>
       </div>
       {!picked && !manual && (
+        <div style={{ display: "flex", background: PANEL_2, borderRadius: 12, padding: 3, gap: 2, marginTop: 10 }}>
+          {[["stock", "Stocks & ETFs"], ["mf", "Mutual funds"]].map(([k, l]) => <button key={k} type="button" onClick={() => { setAddKind(k); setQ(""); setResults([]); setSearchErr(""); }} style={{ flex: 1, minWidth: 0, border: "none", borderRadius: 9, padding: "7px 4px", fontSize: 13, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", background: addKind === k ? PANEL : "transparent", color: addKind === k ? INK : INK_FAINT }}>{l}</button>)}
+        </div>
+      )}
+      {!picked && !manual && (
         <div style={{ marginTop: 10 }}>
-          <TextField value={q} onChange={(e) => setQ(e.target.value)} placeholder="Type stock name or code, e.g. TCS" style={{ width: "100%" }} autoFocus />
+          <TextField value={q} onChange={(e) => setQ(e.target.value)} placeholder={addKind === "mf" ? "Type fund name, e.g. Parag Parikh Flexi Cap" : "Type stock name or code, e.g. TCS"} style={{ width: "100%" }} autoFocus />
           {searching && <div style={{ fontSize: 12.5, color: INK_FAINT, marginTop: 8 }}>Searching…</div>}
           {searchErr && <div style={{ fontSize: 12.5, color: CORAL, marginTop: 8, lineHeight: 1.4 }}>{searchErr}</div>}
           {results.length > 0 && (
             <div style={{ marginTop: 8, display: "flex", flexDirection: "column" }}>
               {results.slice(0, 8).map((r) => (
-                <button key={r.symbol} type="button" onClick={() => pick(r)} style={{ display: "flex", alignItems: "center", gap: 10, background: "transparent", border: "none", borderTop: `1px solid ${LINE}`, padding: "9px 0", textAlign: "left", cursor: "pointer", fontFamily: "inherit" }}>
+                <button key={r.symbol || r.schemeCode} type="button" onClick={() => pick(r)} style={{ display: "flex", alignItems: "center", gap: 10, background: "transparent", border: "none", borderTop: `1px solid ${LINE}`, padding: "9px 0", textAlign: "left", cursor: "pointer", fontFamily: "inherit" }}>
                   <StockLogo h={r} size={36} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 14, fontWeight: 700, color: INK, overflowWrap: "anywhere" }}>{r.guess ? `Try "${r.code}" as ${r.exchange} code` : r.name}</div>
-                    <div style={{ fontSize: 12, color: INK_FAINT, marginTop: 1 }}>{r.code} {"\u00b7"} {r.exchange}{r.type === "ETF" ? " \u00b7 ETF" : ""}</div>
+                    <div style={{ fontSize: 12, color: INK_FAINT, marginTop: 1 }}>{r.mf ? "Mutual fund \u00b7 code " + r.schemeCode : <>{r.code} {"\u00b7"} {r.exchange}{r.type === "ETF" ? " \u00b7 ETF" : ""}</>}</div>
                   </div>
                 </button>
               ))}
             </div>
           )}
-          <button type="button" onClick={() => { setManual(true); setResults([]); }} style={{ marginTop: 10, background: "transparent", border: "none", color: BRASS, fontSize: 13, fontWeight: 700, cursor: "pointer", padding: 0, fontFamily: "inherit" }}>Can't find it? Add manually</button>
+          {addKind === "stock" && <button type="button" onClick={() => { setManual(true); setResults([]); }} style={{ marginTop: 10, background: "transparent", border: "none", color: BRASS, fontSize: 13, fontWeight: 700, cursor: "pointer", padding: 0, fontFamily: "inherit" }}>Can't find it? Add manually</button>}
         </div>
       )}
       {picked && !manual && (
@@ -4251,10 +4335,10 @@ function StockPortfolio({ holdings, setHoldings }) {
             <StockLogo h={picked} size={44} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontSize: 14.5, fontWeight: 800, color: INK, overflowWrap: "anywhere" }}>{picked.name}</div>
-              <div style={{ fontSize: 12, color: INK_FAINT, marginTop: 1 }}>{picked.code} {"\u00b7"} {picked.exchange}{picked.type === "ETF" ? " \u00b7 ETF" : ""}</div>
+              <div style={{ fontSize: 12, color: INK_FAINT, marginTop: 1 }}>{picked.mf ? (picked.cat || "Mutual fund") : <>{picked.code} {"\u00b7"} {picked.exchange}{picked.type === "ETF" ? " \u00b7 ETF" : ""}</>}</div>
             </div>
             <div style={{ textAlign: "right", flexShrink: 0 }}>
-              <div style={{ fontSize: 11, color: INK_FAINT, fontWeight: 650 }}>Current price</div>
+              <div style={{ fontSize: 11, color: INK_FAINT, fontWeight: 650 }}>{picked.mf ? "Current NAV" : "Current price"}</div>
               <div style={{ fontFamily: mono, fontSize: 15, fontWeight: 800, color: INK }}>{picked.loading ? "…" : picked.price > 0 ? stockPrice(picked.price) : "\u2013"}</div>
             </div>
           </div>
@@ -4277,8 +4361,8 @@ function StockPortfolio({ holdings, setHoldings }) {
       {(picked || manual) && (
         <div style={{ marginTop: 10 }}>
           <div style={inputRow}>
-            <div style={{ flex: 1, minWidth: 0 }}><FL t="Quantity"><TextField type="number" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} placeholder="0" style={{ width: "100%", fontFamily: mono }} /></FL></div>
-            <div style={{ flex: 1, minWidth: 0 }}><FL t="Buy price (₹)"><TextField type="number" inputMode="decimal" value={buy} onChange={(e) => setBuy(e.target.value)} placeholder="0" style={{ width: "100%", fontFamily: mono }} /></FL></div>
+            <div style={{ flex: 1, minWidth: 0 }}><FL t={picked && picked.mf ? "Units" : "Quantity"}><TextField type="number" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} placeholder="0" style={{ width: "100%", fontFamily: mono }} /></FL></div>
+            <div style={{ flex: 1, minWidth: 0 }}><FL t={picked && picked.mf ? "Buy NAV (₹)" : "Buy price (₹)"}><TextField type="number" inputMode="decimal" value={buy} onChange={(e) => setBuy(e.target.value)} placeholder="0" style={{ width: "100%", fontFamily: mono }} /></FL></div>
           </div>
           {nQty > 0 && nBuy > 0 && <div style={{ fontSize: 12.5, color: INK_DIM, marginTop: 8 }}>You invest <b style={{ color: INK, fontFamily: mono }}>{inr(nQty * nBuy)}</b></div>}
           <button type="button" onClick={saveNew} disabled={!canSave} style={{ marginTop: 10, width: "100%", border: "none", borderRadius: 12, padding: "12px 14px", fontSize: 15, fontWeight: 750, fontFamily: "inherit", cursor: canSave ? "pointer" : "default", background: canSave ? BRASS : PANEL_2, color: canSave ? "#fff" : INK_FAINT }}>Save stock</button>
@@ -4296,7 +4380,7 @@ function StockPortfolio({ holdings, setHoldings }) {
           <StockLogo h={h} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 14.5, fontWeight: 750, color: INK, lineHeight: 1.25, overflowWrap: "anywhere" }}>{h.name}</div>
-            <div style={{ fontSize: 12, color: INK_FAINT, marginTop: 2 }}>{h.code ? `${h.code} \u00b7 ${h.exchange}${h.kind === "ETF" ? " \u00b7 ETF" : ""} \u00b7 ` : ""}{qn} {qn === 1 ? "share" : "shares"} {"\u00b7"} avg {stockPrice(avg)}</div>
+            <div style={{ fontSize: 12, color: INK_FAINT, marginTop: 2 }}>{h.kind === "MF" ? "Mutual fund \u00b7 " : h.code ? `${h.code} \u00b7 ${h.exchange}${h.kind === "ETF" ? " \u00b7 ETF" : ""} \u00b7 ` : ""}{qn} {h.kind === "MF" ? "units" : qn === 1 ? "share" : "shares"} {"\u00b7"} avg {stockPrice(avg)}</div>
           </div>
           <div style={{ textAlign: "right", flexShrink: 0 }}>
             <div style={{ fontFamily: mono, fontSize: 14.5, fontWeight: 800, color: INK }}>{inr(cur)}</div>
@@ -4304,7 +4388,7 @@ function StockPortfolio({ holdings, setHoldings }) {
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 4 }}>
-          <span style={{ fontSize: 12, color: INK_DIM }}>Price <b style={{ fontFamily: mono, color: INK }}>{price > 0 ? stockPrice(price) : "\u2013"}</b>{dchg !== null ? <span style={{ color: up(dchg), fontWeight: 700 }}> {dchg >= 0 ? "\u25B2" : "\u25BC"} {Math.abs(dchg).toFixed(2)}% today</span> : null}</span>
+          <span style={{ fontSize: 12, color: INK_DIM }}>{h.kind === "MF" ? "NAV" : "Price"} <b style={{ fontFamily: mono, color: INK }}>{price > 0 ? stockPrice(price) : "\u2013"}</b>{dchg !== null ? <span style={{ color: up(dchg), fontWeight: 700 }}> {dchg >= 0 ? "\u25B2" : "\u25BC"} {Math.abs(dchg).toFixed(2)}% today</span> : null}</span>
           <div style={{ display: "flex" }}>
             <IconAction onClick={() => (editId === h.id ? setEditId(null) : openEdit(h))} style={{ width: 38, height: 38, minWidth: 38 }} title="Edit"><Pencil size={16} /></IconAction>
             <IconAction onClick={() => { setEditId(null); setDelId(delId === h.id ? null : h.id); }} style={{ width: 38, height: 38, minWidth: 38 }} title="Delete"><Trash2 size={16} /></IconAction>
@@ -4320,12 +4404,12 @@ function StockPortfolio({ holdings, setHoldings }) {
         {editId === h.id && (
           <div style={{ marginTop: 8, background: PANEL_2, borderRadius: 14, padding: 10, display: "flex", flexDirection: "column", gap: 8 }}>
             <div style={inputRow}>
-              <div style={{ flex: 1, minWidth: 0 }}><FL t="Quantity"><TextField type="number" inputMode="decimal" value={eQty} onChange={(e) => setEQty(e.target.value)} style={{ width: "100%", fontFamily: mono, background: PANEL }} /></FL></div>
+              <div style={{ flex: 1, minWidth: 0 }}><FL t={h.kind === "MF" ? "Units" : "Quantity"}><TextField type="number" inputMode="decimal" value={eQty} onChange={(e) => setEQty(e.target.value)} style={{ width: "100%", fontFamily: mono, background: PANEL }} /></FL></div>
               <div style={{ flex: 1, minWidth: 0 }}><FL t="Average buy price (₹)"><TextField type="number" inputMode="decimal" value={eBuy} onChange={(e) => setEBuy(e.target.value)} style={{ width: "100%", fontFamily: mono, background: PANEL }} /></FL></div>
             </div>
             <FL t="Current price (₹)"><TextField type="number" inputMode="decimal" value={ePrice} onChange={(e) => setEPrice(e.target.value)} style={{ width: "100%", fontFamily: mono, background: PANEL }} /></FL>
             <FL t="Website for logo (optional)"><TextField value={eDomain} onChange={(e) => setEDomain(e.target.value)} placeholder="e.g. tcs.com" autoCapitalize="none" style={{ width: "100%", background: PANEL }} /></FL>
-            <FL t="Sector">
+            <FL t="Sector (set automatically, change only if wrong)">
               <select value={eSector} onChange={(e) => setESector(e.target.value)} style={{ width: "100%", background: PANEL, border: "none", borderRadius: 12, padding: "10px 11px", color: INK, fontSize: 16, outline: "none", fontFamily: "inherit" }}>
                 {STOCK_SECTOR_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
               </select>
@@ -4339,23 +4423,52 @@ function StockPortfolio({ holdings, setHoldings }) {
       </div>
     );
   };
-  // ---- Diversification ----
-  const mix = (() => {
-    const total = value;
-    if (list.length === 0 || total <= 0) return null;
-    const stocks = list.map((h) => ({ key: h.id, label: h.code || h.name, name: h.name, value: stockValueOf(h) })).sort((a, b) => b.value - a.value);
-    const secMap = {};
-    list.forEach((h) => { const s = stockSectorOf(h); secMap[s] = (secMap[s] || 0) + stockValueOf(h); });
-    const sectors = Object.entries(secMap).map(([label, v]) => ({ label, value: v })).sort((a, b) => b.value - a.value);
-    const top = stocks.slice(0, 5), rest = stocks.slice(5);
-    const donut = top.map((s, i) => ({ label: s.label, value: s.value, color: STOCK_COLORS[i] }));
-    if (rest.length) donut.push({ label: "Others", value: rest.reduce((a, s) => a + s.value, 0), color: STOCK_COLORS[7] });
-    const notes = [];
-    stocks.filter((s) => s.value / total > 0.3).forEach((s) => notes.push(`${s.name} is ${Math.round((s.value / total) * 100)}% of your stock money. A common rule of thumb is to keep one stock under 30%.`));
-    if (sectors.length > 1) sectors.filter((s) => s.value / total > 0.5).forEach((s) => notes.push(`${Math.round((s.value / total) * 100)}% of your money is in ${s.label}. If this sector falls, a big part of your money falls too.`));
-    if (sectors.length === 1 && list.length > 1) notes.push(`All your stocks are in ${sectors[0].label}. Try adding other sectors.`);
-    if (list.length < 5) notes.push(`You have ${list.length} ${list.length === 1 ? "stock" : "stocks"}. Holding more stocks across different sectors lowers the risk from any one company.`);
-    return { total, stocks, sectors, donut, notes };
+  // ---- Diversification (everything below is calculated automatically) ----
+  const amtOf = (h) => (basis === "invested" ? (Number(h.qty) || 0) * (Number(h.avg) || 0) : stockValueOf(h));
+  const TYPE_META = [["stock", "Stocks", "#0071E3"], ["etf", "ETFs", "#FF9500"], ["mf", "Mutual funds", "#34C759"]];
+  const items = list.map((h) => ({ id: h.id, kind: stockKindOf(h), label: h.code || h.name, sector: stockSectorOf(h), amt: amtOf(h) })).filter((x) => x.amt > 0);
+  const grand = items.reduce((a, x) => a + x.amt, 0);
+  const groupSectors = (arr) => { const m = {}; arr.forEach((x) => { const g = m[x.sector] || (m[x.sector] = { label: x.sector, value: 0, items: [] }); g.value += x.amt; g.items.push(x); }); return Object.values(m).sort((a, b) => b.value - a.value); };
+  const typeTotals = TYPE_META.map(([k, l, c]) => { const arr = items.filter((x) => x.kind === k); return { k, label: l, color: c, value: arr.reduce((a, x) => a + x.amt, 0), n: arr.length }; });
+  const capStyle = { fontSize: 11.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase" };
+  const sectorCard = (title, kindKey) => {
+    const arr = items.filter((x) => x.kind === kindKey);
+    const tot = arr.reduce((a, x) => a + x.amt, 0);
+    const groups = groupSectors(arr);
+    return (
+      <Card key={kindKey} style={{ padding: 14, borderRadius: 20 }}>
+        <div style={capStyle}>{title}</div>
+        {tot > 0 && <div style={{ fontSize: 12.5, color: INK_DIM, marginTop: 4 }}><b style={{ fontFamily: mono, color: INK }}>{inr(tot)}</b> {"\u00b7"} {stockPct((tot / grand) * 100)} of all your investments</div>}
+        {groups.length === 0 ? <div style={{ fontSize: 13, color: INK_FAINT, marginTop: 8 }}>None added yet.</div> : groups.map((g, i) => (
+          <div key={g.label} style={{ marginTop: i === 0 ? 12 : 14 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 13.5, marginBottom: 4 }}>
+              <span style={{ color: INK, fontWeight: 750 }}>{g.label}</span>
+              <span style={{ fontFamily: mono, color: INK_DIM, fontWeight: 700 }}>{stockPct((g.value / tot) * 100)} {"\u00b7"} {inrC(g.value)}</span>
+            </div>
+            <ProgressBar pct={(g.value / tot) * 100} color={STOCK_COLORS[i % 7]} />
+            <div style={{ marginTop: 6, display: "flex", flexDirection: "column", gap: 3 }}>
+              {g.items.slice().sort((x, y) => y.amt - x.amt).slice(0, 5).map((x) => (
+                <div key={x.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12, color: INK_DIM }}>
+                  <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{"\u2514 "}{x.label}</span>
+                  <span style={{ fontFamily: mono, flexShrink: 0 }}>{inrC(x.amt)} {"\u00b7"} {stockPct((x.amt / tot) * 100)}</span>
+                </div>
+              ))}
+              {g.items.length > 5 && <div style={{ fontSize: 12, color: INK_FAINT }}>+ {g.items.length - 5} more</div>}
+            </div>
+          </div>
+        ))}
+      </Card>
+    );
+  };
+  const allSectors = groupSectors(items);
+  const BROAD = ["Diversified / Index", "Debt & Liquid", "Hybrid"];
+  const mixNotes = (() => {
+    const out = [];
+    if (grand <= 0) return out;
+    items.slice().sort((a, b) => b.amt - a.amt).filter((x) => x.amt / grand > 0.3).forEach((x) => out.push(`${x.label} is ${Math.round((x.amt / grand) * 100)}% of your investments. A common rule of thumb is to keep one holding under 30%.`));
+    allSectors.filter((g) => BROAD.indexOf(g.label) < 0 && g.value / grand > 0.5).forEach((g) => out.push(`${Math.round((g.value / grand) * 100)}% of your money is in ${g.label}. If this sector falls, a big part of your money falls too.`));
+    if (items.length < 5) out.push(`You have ${items.length} ${items.length === 1 ? "holding" : "holdings"}. Spreading across more stocks, ETFs and funds lowers the risk from any one of them.`);
+    return out;
   })();
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10, paddingBottom: 96 }}>
@@ -4368,7 +4481,7 @@ function StockPortfolio({ holdings, setHoldings }) {
         {list.some((h) => Number(h.prev) > 0) && <div style={{ marginTop: 10, fontSize: 12.5, color: INK_DIM }}>Today <b style={{ fontFamily: mono, color: up(dayPl) }}>{sgn(dayPl)}{inr(Math.abs(dayPl))}</b></div>}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 10 }}>
           <span style={{ fontSize: 11.5, color: INK_FAINT, lineHeight: 1.35 }}>{lastAt ? `Prices updated ${fmtTime(lastAt)}` : "Prices not updated yet"}{" \u00b7 can be about 15 min late"}</span>
-          <button type="button" onClick={() => refresh(false)} disabled={refreshing || !list.some((h) => h.symbol)} style={{ flexShrink: 0, display: "flex", alignItems: "center", gap: 5, border: `1px solid ${LINE}`, background: "transparent", color: BRASS, borderRadius: 980, padding: "6px 12px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", opacity: refreshing || !list.some((h) => h.symbol) ? 0.5 : 1 }}><RefreshCw size={14} /> {refreshing ? "Refreshing…" : "Refresh"}</button>
+          <button type="button" onClick={() => refresh(false)} disabled={refreshing || !list.some((h) => h.symbol || h.schemeCode)} style={{ flexShrink: 0, display: "flex", alignItems: "center", gap: 5, border: `1px solid ${LINE}`, background: "transparent", color: BRASS, borderRadius: 980, padding: "6px 12px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", opacity: refreshing || !list.some((h) => h.symbol || h.schemeCode) ? 0.5 : 1 }}><RefreshCw size={14} /> {refreshing ? "Refreshing…" : "Refresh"}</button>
         </div>
         {refreshMsg && <div style={{ fontSize: 12, color: CORAL, marginTop: 6, lineHeight: 1.4 }}>{refreshMsg}</div>}
       </Card>
@@ -4385,54 +4498,65 @@ function StockPortfolio({ holdings, setHoldings }) {
             </div>
           ) : list.slice().sort((a, b) => stockValueOf(b) - stockValueOf(a)).map(renderRow)}
         </Card>
-      ) : !mix ? (
-        <Card style={{ padding: 16, borderRadius: 20 }}><div style={{ textAlign: "center", color: INK_FAINT, fontSize: 13.5, lineHeight: 1.5 }}>Add at least one stock to see how your money is spread.</div></Card>
+      ) : grand <= 0 ? (
+        <Card style={{ padding: 16, borderRadius: 20 }}><div style={{ textAlign: "center", color: INK_FAINT, fontSize: 13.5, lineHeight: 1.5 }}>Add at least one stock, ETF or mutual fund to see how your money is spread.</div></Card>
       ) : (
         <>
+          <div style={{ display: "flex", background: PANEL_2, borderRadius: 14, padding: 3, gap: 2 }}>
+            {[["invested", "Invested amount"], ["current", "Current value"]].map(([k, l]) => <button key={k} type="button" onClick={() => setBasis(k)} style={{ flex: 1, minWidth: 0, border: "none", borderRadius: 11, padding: "8px 4px", fontSize: 13, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", background: basis === k ? PANEL : "transparent", color: basis === k ? INK : INK_FAINT, boxShadow: basis === k ? "0 1px 4px rgba(0,0,0,.10)" : "none" }}>{l}</button>)}
+          </div>
           <Card style={{ padding: 14, borderRadius: 20 }}>
-            <div style={{ fontSize: 11.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase", marginBottom: 10 }}>Money in each stock</div>
-            <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-              <DonutChart data={mix.donut} size={128} strokeWidth={20} centerLabel="Stocks" centerValue={String(list.length)} />
-              <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 6 }}>
-                {mix.donut.map((d) => (
-                  <div key={d.label} style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 12.5 }}>
-                    <span style={{ width: 9, height: 9, borderRadius: 99, background: d.color, flexShrink: 0 }} />
-                    <span style={{ flex: 1, minWidth: 0, color: INK_DIM, fontWeight: 650, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{d.label}</span>
-                    <b style={{ fontFamily: mono, color: INK }}>{stockPct((d.value / mix.total) * 100)}</b>
+            <div style={capStyle}>1. Stocks, ETFs and mutual funds</div>
+            <div style={{ display: "flex", alignItems: "center", gap: 14, marginTop: 10 }}>
+              <DonutChart data={typeTotals} size={128} strokeWidth={20} centerLabel="Total" centerValue={inrC(grand)} />
+              <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 9 }}>
+                {typeTotals.map((t) => (
+                  <div key={t.k}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 13 }}>
+                      <span style={{ width: 9, height: 9, borderRadius: 99, background: t.color, flexShrink: 0 }} />
+                      <span style={{ flex: 1, color: INK, fontWeight: 700 }}>{t.label}</span>
+                      <b style={{ fontFamily: mono, color: INK }}>{stockPct((t.value / grand) * 100)}</b>
+                    </div>
+                    <div style={{ fontSize: 11.5, color: INK_FAINT, marginLeft: 16, fontFamily: mono }}>{inr(t.value)} {"\u00b7"} {t.n} {t.n === 1 ? "holding" : "holdings"}</div>
                   </div>
                 ))}
               </div>
             </div>
+            <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 10 }}>Percent of your total {basis === "invested" ? "invested amount" : "current value"}: <b style={{ fontFamily: mono }}>{inr(grand)}</b></div>
           </Card>
+          {sectorCard("2. ETF allocation \u2014 sector wise", "etf")}
+          {sectorCard("3. Stock allocation \u2014 sector wise", "stock")}
+          {typeTotals[2].value > 0 && sectorCard("Mutual fund allocation \u2014 by type", "mf")}
           <Card style={{ padding: 14, borderRadius: 20 }}>
-            <div style={{ fontSize: 11.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase", marginBottom: 10 }}>Money in each sector</div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              {mix.sectors.map((s, i) => {
-                const p = (s.value / mix.total) * 100;
+            <div style={capStyle}>4. Overall sector allocation</div>
+            <div style={{ fontSize: 12, color: INK_FAINT, marginTop: 3 }}>Stocks, ETFs and funds together</div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 13, marginTop: 12 }}>
+              {allSectors.map((g, i) => {
+                const parts = TYPE_META.map(([k, l]) => ({ l, v: g.items.filter((x) => x.kind === k).reduce((a, x) => a + x.amt, 0) })).filter((x) => x.v > 0);
                 return (
-                  <div key={s.label}>
-                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 13, marginBottom: 4 }}>
-                      <span style={{ color: INK, fontWeight: 650 }}>{s.label}</span>
-                      <span style={{ fontFamily: mono, color: INK_DIM, fontWeight: 700 }}>{stockPct(p)} {"\u00b7"} {inrC(s.value)}</span>
+                  <div key={g.label}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 13.5, marginBottom: 4 }}>
+                      <span style={{ color: INK, fontWeight: 750 }}>{g.label}</span>
+                      <span style={{ fontFamily: mono, color: INK_DIM, fontWeight: 700 }}>{stockPct((g.value / grand) * 100)} {"\u00b7"} {inrC(g.value)}</span>
                     </div>
-                    <ProgressBar pct={p} color={STOCK_COLORS[i % 7]} />
+                    <ProgressBar pct={(g.value / grand) * 100} color={STOCK_COLORS[i % 7]} />
+                    <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 4 }}>{parts.map((x) => `${x.l} ${inrC(x.v)}`).join(" \u00b7 ")}</div>
                   </div>
                 );
               })}
             </div>
           </Card>
           <Card style={{ padding: 14, borderRadius: 20 }}>
-            <div style={{ fontSize: 11.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase", marginBottom: 8 }}>What this means</div>
-            <div style={{ fontSize: 13.5, color: INK, lineHeight: 1.5, fontWeight: 650 }}>You own {list.length} {list.length === 1 ? "stock" : "stocks"} in {mix.sectors.length} {mix.sectors.length === 1 ? "sector" : "sectors"}. Your biggest holding is {mix.stocks[0].name} ({stockPct((mix.stocks[0].value / mix.total) * 100)}).</div>
-            {mix.notes.length === 0 ? <div style={{ fontSize: 13, color: TEAL, marginTop: 8, fontWeight: 700 }}>Your money looks well spread.</div> : mix.notes.map((n, i) => <div key={i} style={{ fontSize: 13, color: "#B76E00", marginTop: 8, lineHeight: 1.45, fontWeight: 600 }}>{n}</div>)}
-            <div style={{ fontSize: 11, color: INK_FAINT, marginTop: 10 }}>Based on current value. These are simple rules of thumb, not financial advice.</div>
+            <div style={capStyle}>What this means</div>
+            <div style={{ fontSize: 13.5, color: INK, lineHeight: 1.5, fontWeight: 650, marginTop: 6 }}>You have {items.length} {items.length === 1 ? "holding" : "holdings"} in {allSectors.length} {allSectors.length === 1 ? "sector" : "sectors"}.</div>
+            {mixNotes.length === 0 ? <div style={{ fontSize: 13, color: TEAL, marginTop: 8, fontWeight: 700 }}>Your money looks well spread.</div> : mixNotes.map((n, i) => <div key={i} style={{ fontSize: 13, color: "#B76E00", marginTop: 8, lineHeight: 1.45, fontWeight: 600 }}>{n}</div>)}
+            <div style={{ fontSize: 11, color: INK_FAINT, marginTop: 10, lineHeight: 1.4 }}>Sectors are worked out automatically from the stock, ETF or fund name, so a few may be wrong. These are simple rules of thumb, not financial advice.</div>
           </Card>
         </>
       )}
     </div>
   );
 }
-
 const ALLOC_NAME_TO_GROUP = { EMI: "EMI", Electricity: "Electricity Bill", Recharge: "Recharge", Rent: "Rent" };
 function allocIconKey(r) { return (r && r.group === "Other" && ALLOC_NAME_TO_GROUP[r.name]) || (r && r.group) || ""; }
 function allocTagRedundant(r) { const g = String((r && r.group) || "").toLowerCase(), n = String((r && r.name) || "").toLowerCase(); return !g || allocIconKey(r) !== r.group || (n && (n.indexOf(g) >= 0 || g.indexOf(n) >= 0)); }
