@@ -4791,12 +4791,13 @@ function allocUsed(r, rows, sp) {
   const sep = rows.filter((x) => x.group && allocLow(x.group) === key && !isInside(x, rows)).reduce((a, x) => a + (sp[(x.group + "|" + x.name).toLowerCase()] || 0), 0);
   return Math.max(0, (sp[key] || 0) - sep);
 }
-function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, availableFor, goalsFunding = () => ({ pool: 0, used: 0 }) }) {
+function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, spentByDay = () => ({}), availableFor, goalsFunding = () => ({ pool: 0, used: 0 }) }) {
   const [mk, setMk] = useState(initialMonth);
   const [tab, setTab] = useState("expense");
   const [adding, setAdding] = useState(false); // "+" button: opens the add form (Expenses / Savings tabs)
   const [histOpen, setHistOpen] = useState(false); // History button: earlier months' allocations
   const [histCount, setHistCount] = useState(6);
+  const [weekOpen, setWeekOpen] = useState(true); // 4-week expense limit card
   const addRef = useRef(null);
   const [cmpMode, setCmpMode] = useState("month");
   const [cm, setCm] = useState(initialMonth);
@@ -4849,6 +4850,29 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
     let invDone = false;
     const sr = rowsOf("saving").reduce((t, r) => { const a2 = parseFloat(r.amount) || 0; const n = String(r.name || "").toLowerCase(); if ((n === "investments" || n === "investment") && !invDone) { invDone = true; return t + Math.max(0, a2 - (spent["investment"] || 0)); } return t + a2; }, 0);
     return er + sr;
+  })();
+  // ---- 4-week expense limit: planned expense money NOT yet spent, spread over the days left (day-weighted) ----
+  const eRem = rowsOf("expense").reduce((t, r) => (isInside(r, rowsOf("expense")) ? t : t + Math.max(0, (parseFloat(r.amount) || 0) - allocUsed(r, rowsOf("expense"), spent))), 0);
+  const weekInfo = (() => {
+    const [yy, mm] = mk.split("-").map(Number);
+    const D = new Date(yy, mm, 0).getDate();
+    const byDay = spentByDay(mk) || {};
+    const now = new Date();
+    const todayD = mk === initialMonth ? now.getDate() : (mk < initialMonth ? D + 1 : 0); // past month: all weeks over, future month: none started
+    const daysLeft = Math.max(0, D - todayD + 1);
+    const rate = daysLeft > 0 ? eRem / daysLeft : 0;
+    const defs = [[1, 7], [8, 14], [15, 21], [22, D]];
+    const weeks = defs.map(([s0, e0], i) => {
+      let used = 0; for (let d = s0; d <= e0; d++) used += byDay[d] || 0;
+      const days = e0 - s0 + 1;
+      const state = e0 < todayD ? "past" : s0 <= todayD ? "current" : "future";
+      const fromD = Math.max(s0, todayD, 1);
+      const daysIn = state === "past" ? 0 : e0 - fromD + 1;
+      const left = state === "past" ? 0 : rate * daysIn;
+      const allowed = state === "past" ? null : state === "current" ? used + left : rate * days;
+      return { n: i + 1, s0, e0, days, used, state, allowed, left: allowed == null ? null : allowed - used };
+    });
+    return { D, weeks, rate, todayD };
   })();
   const free = budget - eLeft - sLeft;
   const spentTotal = Object.entries(spent).filter(([k]) => k.indexOf("|") < 0).reduce((a, [, v]) => a + v, 0);
@@ -5026,6 +5050,44 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
               {(() => { const act = availableFor ? availableFor(mk) : null; const gap = act == null ? 0 : allocLeft - act; const short = gap > 1; return tileBox("Allocation balance", money(allocLeft), act == null ? "Planned, not spent yet" : short ? `${inr(gap)} more than actual balance` : "Covered by actual balance", short ? CORAL : TEAL, short ? "rgba(255,59,48,0.09)" : "rgba(38,160,106,0.10)"); })()}
             </div>
             {budget <= 0 && <div style={{ fontSize: 12, color: INK_FAINT, marginTop: 10, lineHeight: 1.4 }}>Add money in Finance → Monthly budget to start allocating.</div>}
+          </Card>
+        );
+      })()}
+      {(() => {
+        const wk = weekInfo.weeks, mn = allocMonthName(mk).slice(0, 3);
+        const fmtR = (w) => `${w.s0}\u2013${w.e0} ${mn}`;
+        return (
+          <Card style={{ padding: 14, borderRadius: 20 }}>
+            <button type="button" onClick={() => setWeekOpen(!weekOpen)} style={{ display: "flex", width: "100%", alignItems: "center", justifyContent: "space-between", background: "transparent", border: "none", padding: 0, cursor: "pointer", fontFamily: "inherit" }}>
+              <div style={{ textAlign: "left" }}>
+                <div style={{ fontSize: 14, fontWeight: 800, color: INK, fontFamily: disp }}>Weekly expense limit</div>
+                <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 2 }}>{weekInfo.rate > 0 ? `${inr(Math.round(weekInfo.rate))} a day from your unspent plan` : "4 weeks, split by days"}</div>
+              </div>
+              <ChevronRight size={18} color={INK_FAINT} style={{ transform: weekOpen ? "rotate(90deg)" : "none", transition: "transform .18s ease" }} />
+            </button>
+            {weekOpen && (
+              <div style={{ marginTop: 10 }}>
+                {eRem <= 0 && weekInfo.weeks.every((w) => w.state !== "past") && <div style={{ fontSize: 12, color: INK_FAINT, marginBottom: 8 }}>Add expense allocations to get weekly limits.</div>}
+                {wk.map((w) => {
+                  const over = w.allowed != null && w.used > w.allowed + 0.5;
+                  const pct = w.allowed != null && w.allowed > 0 ? Math.min(100, (w.used / w.allowed) * 100) : (w.used > 0 ? 100 : 0);
+                  const cur = w.state === "current";
+                  return (
+                    <div key={w.n} style={{ padding: "10px 10px", marginTop: 6, borderRadius: 14, background: cur ? "rgba(0,113,227,0.08)" : PANEL_2, border: cur ? `1.5px solid ${BRASS}` : "1.5px solid transparent", opacity: w.state === "past" && w.used === 0 ? 0.6 : 1 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+                        <div style={{ fontSize: 13.5, fontWeight: 800, color: INK }}>Week {w.n} <span style={{ fontSize: 11.5, fontWeight: 650, color: INK_FAINT }}>{fmtR(w)} {"\u00b7"} {w.days}d{cur ? " \u00b7 this week" : ""}</span></div>
+                        <div style={{ fontFamily: mono, fontSize: 12.5, fontWeight: 800, color: w.allowed == null ? INK_DIM : over ? CORAL : TEAL, whiteSpace: "nowrap" }}>{w.allowed == null ? "Done" : over ? `${inr(w.used - w.allowed)} over` : `${inr(w.left)} left`}</div>
+                      </div>
+                      <div style={{ height: 7, borderRadius: 99, background: LINE, overflow: "hidden", marginTop: 7 }}><div style={{ width: `${pct}%`, height: "100%", background: over ? CORAL : BRASS }} /></div>
+                      <div style={{ display: "flex", justifyContent: "space-between", fontFamily: mono, fontSize: 11.5, color: INK_DIM, marginTop: 5 }}>
+                        <span>Allowed {w.allowed == null ? "\u2014" : inr(Math.round(w.allowed))}</span><span>Used {inr(w.used)}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+                <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 10, lineHeight: 1.4 }}>Allowed = your unspent expense plan {"\u00f7"} days left, times the days in each week. Overspend in one week lowers the next weeks.</div>
+              </div>
+            )}
           </Card>
         );
       })()}
@@ -12344,7 +12406,7 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
               {catTab === "stocks" && <StockPortfolio holdings={stockHoldings} setHoldings={setStockHoldings} />}
               {catTab === "allocation" && (
                 <div style={{ paddingBottom: 96 }}>
-                <MonthlyAllocation initialMonth={curMonth} monthly={financeMonthly} setMonthly={setFinanceMonthly} goalsFunding={goalsFundingFor} availableFor={(mk) => budgetUpToMonth(mk, "onlineBalance") + budgetUpToMonth(mk, "cashBalance") - expensesUpToMonthByMethod(mk, "online") - expensesUpToMonthByMethod(mk, "cash") - cashAdjUpToMonth(mk, "online") - cashAdjUpToMonth(mk, "cash")} spentByGroup={(mk) => { const out = {}; Object.entries(dailyLogs).filter(([d]) => d.slice(0, 7) === mk).forEach(([, log]) => (log.expenses || []).forEach((e) => { const k = String(e.group || "General").toLowerCase(); out[k] = (out[k] || 0) + (Number(e.amount) || 0); const k2 = k + "|" + String(e.subcategory || "").toLowerCase(); out[k2] = (out[k2] || 0) + (Number(e.amount) || 0); const aliasSub = { "emi": "emi", "electricity bill": "electricity", "recharge": "recharge", "rent": "rent" }[k]; if (aliasSub) { const k3 = "other|" + aliasSub; out[k3] = (out[k3] || 0) + (Number(e.amount) || 0); } })); return out; }} />
+                <MonthlyAllocation spentByDay={(mk) => { const out = {}; Object.entries(dailyLogs).filter(([d]) => d.slice(0, 7) === mk).forEach(([d, log]) => { const day = Number(d.slice(8, 10)); (log.expenses || []).forEach((e) => { if (String(e.group || "").toLowerCase() === "investment") return; out[day] = (out[day] || 0) + (Number(e.amount) || 0); }); }); return out; }} initialMonth={curMonth} monthly={financeMonthly} setMonthly={setFinanceMonthly} goalsFunding={goalsFundingFor} availableFor={(mk) => budgetUpToMonth(mk, "onlineBalance") + budgetUpToMonth(mk, "cashBalance") - expensesUpToMonthByMethod(mk, "online") - expensesUpToMonthByMethod(mk, "cash") - cashAdjUpToMonth(mk, "online") - cashAdjUpToMonth(mk, "cash")} spentByGroup={(mk) => { const out = {}; Object.entries(dailyLogs).filter(([d]) => d.slice(0, 7) === mk).forEach(([, log]) => (log.expenses || []).forEach((e) => { const k = String(e.group || "General").toLowerCase(); out[k] = (out[k] || 0) + (Number(e.amount) || 0); const k2 = k + "|" + String(e.subcategory || "").toLowerCase(); out[k2] = (out[k2] || 0) + (Number(e.amount) || 0); const aliasSub = { "emi": "emi", "electricity bill": "electricity", "recharge": "recharge", "rent": "rent" }[k]; if (aliasSub) { const k3 = "other|" + aliasSub; out[k3] = (out[k3] || 0) + (Number(e.amount) || 0); } })); return out; }} />
                 </div>
               )}
               {catTab === "financegoals" && (
