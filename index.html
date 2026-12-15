@@ -4781,6 +4781,16 @@ function StockPortfolio({ holdings, setHoldings }) {
 const ALLOC_NAME_TO_GROUP = { EMI: "EMI", Electricity: "Electricity Bill", Recharge: "Recharge", Rent: "Rent" };
 function allocIconKey(r) { return (r && r.group === "Other" && ALLOC_NAME_TO_GROUP[r.name]) || (r && r.group) || ""; }
 function allocTagRedundant(r) { const g = String((r && r.group) || "").toLowerCase(), n = String((r && r.name) || "").toLowerCase(); return !g || allocIconKey(r) !== r.group || (n && (n.indexOf(g) >= 0 || g.indexOf(n) >= 0)); }
+// Allocation rows: an "All" row = the whole category (name = category, no group); a "Special" row = one sub-item (group + name).
+// A Special row is either its own separate budget, or sits "inside" the All row's budget (row.inside).
+const allocLow = (v) => String(v || "").trim().toLowerCase();
+function isInside(r, rows) { return !!(r && r.inside && r.group && rows.some((x) => x !== r && !x.group && allocLow(x.name) === allocLow(r.group))); }
+function allocUsed(r, rows, sp) {
+  if (r.group) return sp[(r.group + "|" + r.name).toLowerCase()] || 0;
+  const key = allocLow(r.name);
+  const sep = rows.filter((x) => x.group && allocLow(x.group) === key && !isInside(x, rows)).reduce((a, x) => a + (sp[(x.group + "|" + x.name).toLowerCase()] || 0), 0);
+  return Math.max(0, (sp[key] || 0) - sep);
+}
 function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, availableFor, goalsFunding = () => ({ pool: 0, used: 0 }) }) {
   const [mk, setMk] = useState(initialMonth);
   const [tab, setTab] = useState("expense");
@@ -4793,6 +4803,7 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
   const [cy, setCy] = useState(Number(String(initialMonth).slice(0, 4)) || new Date().getFullYear());
   const [newName, setNewName] = useState("");
   const [newAmt, setNewAmt] = useState("");
+  const [expInside, setExpInside] = useState(false); // Special row: inside the All budget (true) or separate (false)
   // Expense picker mirrors Today -> Log an Expense: category tile -> subcategory chip -> amount.
   const expGroupKeys = Object.keys(DAILY_EXPENSE_GROUPS);
   const [expGroup, setExpGroup] = useState(expGroupKeys[0]);
@@ -4815,8 +4826,8 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
     let t = 0;
     rowsOf("expense").forEach((r) => {
       const a = parseFloat(r.amount) || 0;
-      const u = r.group ? (spent[(r.group + "|" + r.name).toLowerCase()] || 0) : (spent[String(r.name || "").toLowerCase()] || 0);
-      t += Math.min(u, a);
+      const u = allocUsed(r, rowsOf("expense"), spent);
+      if (!isInside(r, rowsOf("expense"))) t += Math.min(u, a);
     });
     let invDone = false;
     rowsOf("saving").forEach((r) => {
@@ -4827,18 +4838,19 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
   })();
   const budget = Math.max(0, availableFor ? availableFor(mk) + plannedBackSpend : (parseFloat(cur.income) || 0));
   const sum = (rows) => rows.reduce((a, r) => a + (parseFloat(r.amount) || 0), 0);
-  const eTotal = sum(rowsOf("expense")), sTotal = sum(rowsOf("saving"));
+  const eTotal = sum(rowsOf("expense").filter((r) => !isInside(r, rowsOf("expense")))), sTotal = sum(rowsOf("saving"));
   const free = budget - eTotal - sTotal;
   const spentTotal = Object.entries(spent).filter(([k]) => k.indexOf("|") < 0).reduce((a, [, v]) => a + v, 0);
   const setRows = (kind, rows) => setMonthly((prev) => { const c = prev[mk] || {}; const a = c.allocation || {}; return { ...prev, [mk]: { ...c, allocation: { ...a, [kind]: rows } } }; });
   const addRow = (name, amt) => { const n = (name || "").trim(); if (!n) return; setRows(tab, [...rowsOf(tab), { id: "al" + Date.now() + Math.floor(Math.random() * 1000), name: n, amount: amt === "" || amt == null ? "" : String(amt) }]); setAdding(false); setSavMode(null); };
   const expSubOptions = DAILY_EXPENSE_GROUPS[expGroup] || [];
-  const expActiveSub = expSub && expSubOptions.includes(expSub) ? expSub : expSubOptions[0];
+  const expActiveSub = expSub && (expSub === "__all__" || expSubOptions.includes(expSub)) ? expSub : "__all__";
   const addExpenseRow = () => {
     if (!expActiveSub) return;
-    const existing = rowsOf("expense").find((r) => r.group === expGroup && r.name === expActiveSub);
+    const isAll = expActiveSub === "__all__";
+    const existing = rowsOf("expense").find((r) => (isAll ? !r.group && r.name === expGroup : r.group === expGroup && r.name === expActiveSub));
     if (existing) { setRows("expense", rowsOf("expense").map((r) => (r.id === existing.id ? { ...r, amount: String(newAmt) } : r))); }
-    else setRows("expense", [...rowsOf("expense"), { id: "al" + Date.now() + Math.floor(Math.random() * 1000), name: expActiveSub, group: expGroup, amount: String(newAmt) }]);
+    else setRows("expense", [...rowsOf("expense"), isAll ? { id: "al" + Date.now() + Math.floor(Math.random() * 1000), name: expGroup, all: true, amount: String(newAmt) } : { id: "al" + Date.now() + Math.floor(Math.random() * 1000), name: expActiveSub, group: expGroup, amount: String(newAmt) }]);
     setNewAmt("");
     setAdding(false);
   };
@@ -4851,7 +4863,7 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
     const dup = rowsOf(tab).some((x) => x.id !== editId && String(x.name || "").trim().toLowerCase() === n.toLowerCase() && (x.group || "") === (editGroup || ""));
     if (dup) { setEditErr("This item is already in the list. Edit that one instead."); return; }
     const amt = editAmt === "" ? "" : String(Math.max(0, parseFloat(editAmt) || 0));
-    updRow(editId, { name: n, amount: amt, ...(editGroup ? { group: editGroup } : {}) });
+    updRow(editId, { name: (rowsOf(tab).find((x) => x.id === editId) || {}).all ? rowsOf(tab).find((x) => x.id === editId).name : n, amount: amt, ...(editGroup ? { group: editGroup } : {}) });
     setEditId(null); setEditErr("");
   };
   const prevAlloc = (monthly[allocShiftMonth(mk, -1)] || {}).allocation || {};
@@ -4872,7 +4884,7 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
   const isGoal = (r) => rKey(r) === "goals" || !!r.goalId;
   const rowStat = (r) => {
     const a0 = parseFloat(r.amount) || 0;
-    if (kind === "expense") return { a: a0, u: r.group ? (spent[(r.group + "|" + r.name).toLowerCase()] || 0) : (spent[rKey(r)] || 0), tracked: true };
+    if (kind === "expense") return { a: a0, u: allocUsed(r, rowsOf("expense"), spent), tracked: true };
     if (isInv(r)) return { a: a0, u: rows.filter(isInv)[0] === r ? (spent["investment"] || 0) : 0, tracked: true };
     if (isGoal(r)) return { a: gi.pool, u: gi.used, tracked: gi.pool > 0 };
     return { a: a0, u: 0, tracked: false };
@@ -4949,7 +4961,7 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
         const remaining = budget - allocated;
         const over = remaining < 0;
         const aPct = budget > 0 ? Math.round((allocated / budget) * 100) : 0;
-        const overCands = rowsOf("expense").map((r) => { const amt = parseFloat(r.amount) || 0; const u = r.group ? (spent[(r.group + "|" + r.name).toLowerCase()] || 0) : (spent[String(r.name || "").toLowerCase()] || 0); return { r, amt, room: amt - u }; }).filter((x) => x.room > 0).sort((x, y) => y.room - x.room);
+        const overCands = rowsOf("expense").map((r) => { const amt = parseFloat(r.amount) || 0; const u = allocUsed(r, rowsOf("expense"), spent); return { r, amt, room: amt - u }; }).filter((x) => x.room > 0).sort((x, y) => y.room - x.room);
         const overBest = over && overCands.length ? overCands[0] : null;
         const overCut = overBest ? Math.min(overBest.room, -remaining) : 0;
         const base = Math.max(budget, allocated, 1);
@@ -5019,9 +5031,9 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
             {activeRows.map((r) => {
               const a = parseFloat(r.amount) || 0;
               const st = rowStat(r);
-              const sp = kind === "expense" ? (r.group ? spent[(r.group + "|" + r.name).toLowerCase()] || 0 : spent[r.name.toLowerCase()]) : undefined;
-              const RIcon = kind === "expense" && r.group ? (EXPENSE_GROUP_ICON[allocIconKey(r)] || Receipt) : null;
-              const rColor = r.group ? (EXPENSE_GROUP_COLOR[allocIconKey(r)] || BRASS) : BRASS;
+              const sp = kind === "expense" ? allocUsed(r, rowsOf("expense"), spent) : undefined;
+              const RIcon = kind === "expense" && (r.group || r.all) ? (EXPENSE_GROUP_ICON[r.all ? r.name : allocIconKey(r)] || Receipt) : null;
+              const rColor = (r.group || r.all) ? (EXPENSE_GROUP_COLOR[r.all ? r.name : allocIconKey(r)] || BRASS) : BRASS;
               return (
                 <div key={r.id} style={{ padding: "9px 0", borderTop: `1px solid ${LINE}` }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -5031,6 +5043,8 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
                       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 6px", marginTop: 4 }}>
                         {rowDone(r) ? <span style={{ fontSize: 11, fontWeight: 700, color: TEAL, background: "rgba(38,160,106,0.12)", borderRadius: 99, padding: "2px 8px" }}>Fully used</span> : null}
                         {r.group && !allocTagRedundant(r) ? <span style={{ fontSize: 11, fontWeight: 700, color: rColor, background: hexA(rColor, LT_DARK ? 0.22 : 0.12), borderRadius: 99, padding: "2px 8px" }}>{r.group}</span> : null}
+                        {kind === "expense" && r.all ? <span style={{ fontSize: 11, fontWeight: 700, color: INK_DIM, background: PANEL_2, borderRadius: 99, padding: "2px 8px" }}>All</span> : null}
+                        {kind === "expense" && isInside(r, rowsOf("expense")) ? <span style={{ fontSize: 11, fontWeight: 700, color: INK_DIM, background: PANEL_2, borderRadius: 99, padding: "2px 8px" }}>Inside {r.group}</span> : null}
                         {r.goalId ? <span style={{ fontSize: 11, fontWeight: 700, color: INK_DIM, background: PANEL_2, borderRadius: 99, padding: "2px 8px" }}>Financial goal</span> : null}
                         <span style={{ fontSize: 11.5, color: INK_DIM }}>{budget > 0 ? `${pctOf(a)}% of your money` : "No budget yet"}</span>
                       </div>
@@ -5090,7 +5104,7 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
               {histKeys.slice(0, histCount).map((hk) => {
                 const hRows = ((((monthly[hk] || {}).allocation || {})[kind]) || []).filter((r) => (parseFloat(r.amount) || 0) > 0);
                 const hSp = kind === "expense" ? spentByGroup(hk) : null;
-                const usedOf = (r) => (hSp ? (r.group ? hSp[(r.group + "|" + r.name).toLowerCase()] || 0 : hSp[String(r.name || "").toLowerCase()] || 0) : 0);
+                const usedOf = (r) => (hSp ? allocUsed(r, hRows, hSp) : 0);
                 const hTotal = sum(hRows), hUsed = hRows.reduce((a, r) => a + usedOf(r), 0);
                 return (
                   <div key={hk} style={{ padding: "10px 0", borderTop: `1px solid ${LINE}` }}>
@@ -5134,11 +5148,12 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
                   );
                 })}
               </div>
-              {expSubOptions.length > 0 && (
+              {(
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8, marginTop: 16 }}>
+                  <div style={{ gridColumn: "1 / -1" }}><ChipButton block label={rowsOf("expense").some((r) => !r.group && r.name === expGroup) ? `All ${expGroup} \u2713` : `All ${expGroup}`} icon={EXPENSE_GROUP_ICON[expGroup]} active={expActiveSub === "__all__"} onClick={() => { setExpSub("__all__"); const ex = rowsOf("expense").find((r) => !r.group && r.name === expGroup); setNewAmt(ex ? String(ex.amount || "") : ""); }} /></div>
                   {expSubOptions.map((sOpt) => {
                     const done = rowsOf("expense").some((r) => r.group === expGroup && r.name === sOpt);
-                    return <ChipButton block key={sOpt} label={done ? sOpt + " \u2713" : sOpt} icon={SUBCATEGORY_ICON[sOpt]} active={expActiveSub === sOpt} onClick={() => { setExpSub(sOpt); const ex = rowsOf("expense").find((r) => r.group === expGroup && r.name === sOpt); setNewAmt(ex ? String(ex.amount || "") : ""); }} />;
+                    return <ChipButton block key={sOpt} label={done ? sOpt + " \u2713" : sOpt} icon={SUBCATEGORY_ICON[sOpt]} active={expActiveSub === sOpt} onClick={() => { setExpSub(sOpt); const ex = rowsOf("expense").find((r) => r.group === expGroup && r.name === sOpt); setNewAmt(ex ? String(ex.amount || "") : ""); setExpInside(!!(ex && ex.inside)); }} />;
                   })}
                 </div>
               )}
@@ -5181,7 +5196,7 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
         const isGoalRow = (r) => keyOf(r) === "goals" || !!r.goalId;
         const expRows = rowsOf("expense"), savRows = rowsOf("saving");
         const groupMap = {};
-        expRows.forEach((r) => { const g = r.group || r.name; const o = groupMap[g] || (groupMap[g] = { name: g, rows: [], alloc: 0 }); o.rows.push(r); o.alloc += parseFloat(r.amount) || 0; });
+        expRows.forEach((r) => { const g = r.group || r.name; const o = groupMap[g] || (groupMap[g] = { name: g, rows: [], alloc: 0 }); o.rows.push(r); o.alloc += isInside(r, expRows) ? 0 : (parseFloat(r.amount) || 0); });
         const groupList = Object.values(groupMap).map((g) => ({ ...g, spent: spent[g.name.toLowerCase()] || 0 })).sort((x, y) => y.alloc - x.alloc);
         const allocatedKeys = new Set(groupList.map((g) => g.name.toLowerCase()));
         const outside = Object.entries(spent).filter(([k]) => k.indexOf("|") < 0 && k !== "investment" && !allocatedKeys.has(k)).reduce((a, [, v]) => a + v, 0);
@@ -5289,8 +5304,9 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
               const items = [];
               expRows.forEach((r) => {
                 const a = parseFloat(r.amount) || 0;
-                const u = r.group ? (spent[(r.group + "|" + r.name).toLowerCase()] || 0) : (spent[String(r.name || "").toLowerCase()] || 0);
-                items.push({ key: r.id, name: r.name, sub: r.group || "Expense", alloc: a, used: u, color: r.group ? (EXPENSE_GROUP_COLOR[allocIconKey(r)] || BRASS) : BRASS });
+                const u = allocUsed(r, rowsOf("expense"), spent);
+                if (isInside(r, expRows)) return;
+                items.push({ key: r.id, name: r.name, sub: r.group || (r.all ? "All" : "Expense"), alloc: a, used: u, color: r.group ? (EXPENSE_GROUP_COLOR[allocIconKey(r)] || BRASS) : BRASS });
               });
               if (showGoals) items.push({ key: "goals", name: "Goals", sub: "Savings", alloc: goalsAlloc, used: goalsUsed, color: TEAL });
               otherSavRows.forEach((r) => items.push({ key: r.id, name: r.name, sub: "Savings", alloc: parseFloat(r.amount) || 0, used: 0, color: TEAL }));
@@ -5331,7 +5347,7 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
                       const mData = (k) => {
                         const al = (monthly[k] || {}).allocation || {};
                         const ex = al.expense || [], sv = al.saving || [];
-                        const invA = sum(sv.filter(isInvN)), savA = sum(sv) - invA, expA = sum(ex);
+                        const invA = sum(sv.filter(isInvN)), savA = sum(sv) - invA, expA = sum(ex.filter((r) => !isInside(r, ex)));
                         const sp = spentByGroup(k);
                         const invU = sp["investment"] || 0;
                         const expU = Object.entries(sp).filter(([q]) => q.indexOf("|") < 0 && q !== "investment").reduce((a, [, v]) => a + v, 0);
