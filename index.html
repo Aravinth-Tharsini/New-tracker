@@ -5080,7 +5080,7 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
                   {wk.map((x, i) => (
                     <button key={x.n} type="button" onClick={() => setWeekSel(i)} style={{ flex: 1, minWidth: 0, border: "none", borderRadius: 9, padding: "6px 2px", fontFamily: "inherit", cursor: "pointer", background: i === sel ? PANEL : "transparent", boxShadow: i === sel ? "0 1px 4px rgba(0,0,0,.10)" : "none", color: i === sel ? INK : INK_FAINT }}>
                       <div style={{ fontSize: 12.5, fontWeight: 800 }}>Week {x.n}{x.state === "current" ? " \u2022" : ""}</div>
-                      <div style={{ fontSize: 10.5, fontWeight: 600 }}>{x.s0}\u2013{x.e0} {mn}</div>
+                      <div style={{ fontSize: 10.5, fontWeight: 600, whiteSpace: "nowrap" }}>{x.s0}{"\u2013"}{x.e0} {mn}</div>
                     </button>
                   ))}
                 </div>
