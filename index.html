@@ -291,6 +291,16 @@ button:focus-visible, [role="button"]:focus-visible, a:focus-visible {
    when people scroll) could get absorbed by the animation instead of moving the page --
    the first couple of scroll attempts would feel stuck until the animation settled. A pure
    opacity fade keeps the same smooth-entry feel without competing with touch scrolling. */
+@keyframes invGrow{from{transform:scaleX(0)}}
+@keyframes invRise{from{opacity:0;transform:translateY(10px)}}
+@keyframes invDraw{from{stroke-dasharray:0 var(--c)}}
+@keyframes invPulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--teal) 55%,transparent)}70%,100%{box-shadow:0 0 0 6px transparent}}
+.inv-g{transform-origin:left center;animation:invGrow .8s cubic-bezier(.22,1,.36,1) both}
+.inv-gr{transform-origin:right center;animation:invGrow .8s cubic-bezier(.22,1,.36,1) both}
+.inv-r{animation:invRise .45s cubic-bezier(.22,1,.36,1) both}
+.inv-d{animation:invDraw 1s cubic-bezier(.22,1,.36,1) both}
+.inv-p{animation:invPulse 2s ease-out infinite}
+@media (prefers-reduced-motion:reduce){.inv-g,.inv-gr,.inv-r,.inv-d,.inv-p{animation:none!important}}
 @keyframes pageSmoothEnter {
   from { opacity: 0; }
   to   { opacity: 1; }
@@ -3528,7 +3538,7 @@ function RingProgress({ pct, size = 34, color = BRASS, track }) {
 }
 // ---- Progress tab chart components ----
 // Donut chart used for expense-by-category breakdown. data: [{ label, value, color }]
-function DonutChart({ data, size = 132, strokeWidth = 20, centerLabel, centerValue }) {
+function DonutChart({ data, size = 132, strokeWidth = 20, centerLabel, centerValue, anim }) {
   const total = data.reduce((s, d) => s + (Number(d.value) || 0), 0);
   const r = (size - strokeWidth) / 2, c = 2 * Math.PI * r;
   let offset = 0;
@@ -3542,7 +3552,7 @@ function DonutChart({ data, size = 132, strokeWidth = 20, centerLabel, centerVal
               const dash = Math.max(frac * c - 2, 0);
               const seg = <circle key={i} cx={size / 2} cy={size / 2} r={r} fill="none" stroke={d.color}
                 strokeWidth={strokeWidth} strokeDasharray={`${dash} ${c - dash}`} strokeDashoffset={-offset}
-                strokeLinecap="round" />;
+                strokeLinecap="round" {...(anim ? { className: "inv-d", style: { "--c": c, animationDelay: `${i * 0.1}s` } } : {})} />;
               offset += frac * c;
               return seg;
             })}
@@ -3992,7 +4002,7 @@ function AllocChart({ cats, months, monthLabels }) {
 
 // ---- Stock Investment (Planner -> Money): NSE/BSE holdings, current prices and diversification ----
 const STOCK_SECTOR_OPTIONS = ["Banking & Finance", "IT & Tech", "Pharma & Health", "Auto & Consumer", "FMCG", "Energy", "Metals & Materials", "Industrials", "Power & Utilities", "Realty", "Telecom & Media", "Gold", "Silver", "Diversified / Index", "International", "Debt & Liquid", "Hybrid", "Other"];
-const STOCK_COLORS = ["#0071E3", "#34C759", "#FF9500", "#AF52DE", "#FF3B30", "#00B8D9", "#EC4899", "#8E8E93"];
+const STOCK_COLORS = ["#3B82F6", "#8B5CF6", "#F59E0B", "#06B6D4", "#EC4899", "#6366F1", "#64748B", "#F97316"];
 // Well-known NSE codes: [sector, website used only for the small logo]. Anything else shows letters and "Other" (editable).
 const STOCK_KNOWN = {
   TCS: ["IT & Tech", "tcs.com"], INFY: ["IT & Tech", "infosys.com"], WIPRO: ["IT & Tech", "wipro.com"], HCLTECH: ["IT & Tech", "hcltech.com"], TECHM: ["IT & Tech", "techmahindra.com"], LTIM: ["IT & Tech", "ltimindtree.com"],
@@ -4204,7 +4214,7 @@ function StockLogo({ h, size = 40 }) {
 function StackBar({ parts, h = 12 }) {
   const tot = parts.reduce((a, p) => a + Math.max(p.v, 0), 0);
   if (!(tot > 0)) return null;
-  return <div style={{ display: "flex", height: h, borderRadius: 99, overflow: "hidden", gap: 2, background: PANEL_2 }}>{parts.filter((p) => p.v > 0).map((p, i) => <div key={i} style={{ width: `${(p.v / tot) * 100}%`, background: p.color }} />)}</div>;
+  return <div style={{ display: "flex", height: h, borderRadius: 99, overflow: "hidden", gap: 2, background: PANEL_2 }}>{parts.filter((p) => p.v > 0).map((p, i) => <div key={i} className="inv-g" style={{ width: `${(p.v / tot) * 100}%`, background: p.color, animationDelay: `${i * 0.07}s` }} />)}</div>;
 }
 function PlBars({ rows }) {
   const mx = Math.max(1, ...rows.map((r) => Math.abs(r.pl)));
@@ -4217,7 +4227,7 @@ function PlBars({ rows }) {
             <span style={{ width: 64, flexShrink: 0, color: INK_DIM, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.label}</span>
             <div style={{ flex: 1, position: "relative", height: 16 }}>
               <div style={{ position: "absolute", left: "50%", top: 0, bottom: 0, width: 1, background: LINE }} />
-              <div style={{ position: "absolute", top: 2, bottom: 2, borderRadius: 6, background: pos ? TEAL : CORAL, width: `${w}%`, left: pos ? "50%" : `${50 - w}%` }} />
+              <div className={pos ? "inv-g" : "inv-gr"} style={{ position: "absolute", top: 2, bottom: 2, borderRadius: 6, background: pos ? `linear-gradient(90deg, color-mix(in srgb, ${TEAL} 45%, transparent), ${TEAL})` : `linear-gradient(270deg, color-mix(in srgb, ${CORAL} 45%, transparent), ${CORAL})`, width: `${w}%`, left: pos ? "50%" : `${50 - w}%` }} />
             </div>
             <span style={{ width: 58, textAlign: "right", flexShrink: 0, fontFamily: mono, fontWeight: 700, color: pos ? TEAL : CORAL }}>{pos ? "+" : "\u2212"}{inrC(Math.abs(r.pl))}</span>
           </div>
@@ -4358,7 +4368,7 @@ function StockPortfolio({ holdings, setHoldings }) {
   const lastAt = list.reduce((m, h) => (h.priceAt && h.priceAt > m ? h.priceAt : m), checkedAt);
   const up = (v) => (v >= 0 ? TEAL : CORAL);
   const sgn = (v) => (v >= 0 ? "+" : "\u2212");
-  const tabBtn = (k, l) => <button key={k} type="button" onClick={() => setView(k)} style={{ flex: 1, minWidth: 0, border: "none", borderRadius: 11, padding: "8px 4px", fontSize: 13.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", background: view === k ? PANEL : "transparent", color: view === k ? INK : INK_FAINT, boxShadow: view === k ? "0 1px 4px rgba(0,0,0,.10)" : "none" }}>{l}</button>;
+  const tabBtn = (k, l) => <button key={k} type="button" onClick={() => setView(k)} style={{ flex: 1, minWidth: 0, border: "none", borderRadius: 11, padding: "8px 4px", fontSize: 13.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", transition: "background .25s, color .25s, box-shadow .25s", background: view === k ? PANEL : "transparent", color: view === k ? INK : INK_FAINT, boxShadow: view === k ? "0 1px 4px rgba(0,0,0,.10)" : "none" }}>{l}</button>;
   const tile = (label, val, color, sub) => (
     <div style={{ flex: 1, minWidth: 0 }}>
       <div style={{ fontSize: 12, fontWeight: 650, color: INK_DIM }}>{label}</div>
@@ -4441,12 +4451,12 @@ function StockPortfolio({ holdings, setHoldings }) {
       )}
     </Card>
   );
-  const renderRow = (h) => {
+  const renderRow = (h, idx = 0) => {
     const price = Number(h.price) || 0, avg = Number(h.avg) || 0, qn = Number(h.qty) || 0;
     const cur = stockValueOf(h), inv = qn * avg, hpl = cur - inv, hpct = inv > 0 ? (hpl / inv) * 100 : 0;
     const dchg = Number(h.prev) > 0 && price > 0 ? ((price - Number(h.prev)) / Number(h.prev)) * 100 : null;
     return (
-      <div key={h.id} style={{ padding: "10px 0", borderTop: `1px solid ${LINE}` }}>
+      <div key={h.id} className="inv-r" style={{ padding: "10px 0", borderTop: `1px solid ${LINE}`, animationDelay: `${Math.min(idx, 10) * 0.04}s` }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <StockLogo h={h} />
           <div style={{ flex: 1, minWidth: 0 }}>
@@ -4465,7 +4475,7 @@ function StockPortfolio({ holdings, setHoldings }) {
             <IconAction onClick={() => { setEditId(null); setDelId(delId === h.id ? null : h.id); }} style={{ width: 38, height: 38, minWidth: 38 }} title="Delete"><Trash2 size={16} /></IconAction>
           </div>
         </div>
-        <div style={{ height: 3, background: PANEL_2, borderRadius: 9, marginTop: 7, overflow: "hidden" }}><div style={{ width: `${value > 0 ? Math.min(100, (cur / value) * 100) : 0}%`, height: "100%", background: up(hpl), opacity: 0.55 }} /></div>
+        <div style={{ height: 3, background: PANEL_2, borderRadius: 9, marginTop: 7, overflow: "hidden" }}><div style={{ width: `${value > 0 ? Math.min(100, (cur / value) * 100) : 0}%`, height: "100%", background: up(hpl), opacity: 0.55 }} className="inv-g" /></div>
         {delId === h.id && (
           <div style={{ marginTop: 6, background: "rgba(255,59,48,0.08)", borderRadius: 12, padding: "9px 10px", display: "flex", alignItems: "center", gap: 8 }}>
             <span style={{ flex: 1, fontSize: 12.5, color: INK, lineHeight: 1.35 }}>Remove {h.name} from your list?</span>
@@ -4492,7 +4502,7 @@ function StockPortfolio({ holdings, setHoldings }) {
   };
   // ---- Diversification (everything below is calculated automatically) ----
   const amtOf = (h) => (basis === "invested" ? (Number(h.qty) || 0) * (Number(h.avg) || 0) : stockValueOf(h));
-  const TYPE_META = [["stock", "Stocks", "#0071E3"], ["etf", "ETFs", "#FF9500"], ["mf", "Mutual funds", "#34C759"]];
+  const TYPE_META = [["stock", "Stocks", "#3B82F6"], ["etf", "ETFs", "#8B5CF6"], ["mf", "Mutual funds", "#F59E0B"]];
   const items = list.map((h) => ({ id: h.id, kind: stockKindOf(h), label: h.code || h.name, sector: stockSectorOf(h), amt: amtOf(h) })).filter((x) => x.amt > 0);
   const grand = items.reduce((a, x) => a + x.amt, 0);
   const groupSectors = (arr) => { const m = {}; arr.forEach((x) => { const g = m[x.sector] || (m[x.sector] = { label: x.sector, value: 0, items: [] }); g.value += x.amt; g.items.push(x); }); return Object.values(m).sort((a, b) => b.value - a.value); };
@@ -4508,7 +4518,7 @@ function StockPortfolio({ holdings, setHoldings }) {
         {tot > 0 && <div style={{ fontSize: 12.5, color: INK_DIM, marginTop: 4 }}><b style={{ fontFamily: mono, color: INK }}>{inr(tot)}</b> {"\u00b7"} {stockPct((tot / grand) * 100)}</div>}
         {groups.length > 0 && <div style={{ marginTop: 12 }}><StackBar parts={groups.map((g, i) => ({ v: g.value, color: STOCK_COLORS[i % 8] }))} /></div>}
         {groups.length === 0 ? <div style={{ fontSize: 13, color: INK_FAINT, marginTop: 8 }}>None added yet.</div> : groups.map((g, i) => (
-          <div key={g.label} style={{ marginTop: 12 }}>
+          <div key={g.label} className="inv-r" style={{ marginTop: 12, animationDelay: `${i * 0.06}s` }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13.5 }}>
               <span style={{ width: 9, height: 9, borderRadius: 99, background: STOCK_COLORS[i % 8], flexShrink: 0 }} />
               <span style={{ flex: 1, minWidth: 0, color: INK, fontWeight: 750 }}>{g.label}</span>
@@ -4540,7 +4550,7 @@ function StockPortfolio({ holdings, setHoldings }) {
   const pFmt = (v) => `${sgn(v)}${inrC(Math.abs(v))}`;
   // Share = each part's size out of the total profit AND loss movement (so profit and loss shares always add up to 100%).
   // A part in loss shows a minus sign, a red amount and a red bar.
-  const P_COLORS = ["#0071E3", "#34C759", "#FF9500", "#AF52DE", "#32ADE6", "#EC4899", "#5856D6"]; // no red: red is kept for losses
+  const P_COLORS = ["#3B82F6", "#8B5CF6", "#F59E0B", "#06B6D4", "#EC4899", "#6366F1", "#64748B"]; // no red: red is kept for losses
   const pW = (v) => Math.abs(v);
   const pTot = (vals) => ({ den: vals.reduce((a, v) => a + Math.abs(v), 0) });
   const pShare = (v, tot) => (tot.den > 0 ? (Math.abs(v) / tot.den) * 100 : 0);
@@ -4610,7 +4620,7 @@ function StockPortfolio({ holdings, setHoldings }) {
         <Card style={{ padding: 14, borderRadius: 20 }}>
           <div style={capStyle}>1. Stocks, ETFs and mutual funds</div>
           <div style={{ display: "flex", alignItems: "center", gap: 14, marginTop: 10 }}>
-            <DonutChart data={donut} size={128} strokeWidth={20} centerLabel={allPl >= 0 ? "Profit" : "Loss"} centerValue={pFmt(allPl)} />
+            <DonutChart anim data={donut} size={128} strokeWidth={20} centerLabel={allPl >= 0 ? "Profit" : "Loss"} centerValue={pFmt(allPl)} />
             <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 9 }}>
               {types.map((t) => (
                 <div key={t.k}>
@@ -4663,7 +4673,7 @@ function StockPortfolio({ holdings, setHoldings }) {
   })();
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10, paddingBottom: 96 }}>
-      <Card style={{ padding: 16, borderRadius: 24 }}>
+      <Card style={{ padding: 16, borderRadius: 24, backgroundImage: `linear-gradient(160deg, color-mix(in srgb, ${up(pl)} 9%, transparent), transparent 55%)` }}>
         <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 12, fontWeight: 650, color: INK_DIM }}>Value</div>
@@ -4675,7 +4685,7 @@ function StockPortfolio({ holdings, setHoldings }) {
           {[["Invested", invested, INK_FAINT], ["Value", value, up(pl)]].map(([l, v, c]) => (
             <div key={l} style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
               <span style={{ width: 54, fontSize: 12, color: INK_DIM }}>{l}</span>
-              <div style={{ flex: 1, height: 8, background: PANEL_2, borderRadius: 9, overflow: "hidden" }}><div style={{ width: `${Math.min(100, (v / Math.max(invested, value, 1)) * 100)}%`, height: "100%", background: c, borderRadius: 9 }} /></div>
+              <div style={{ flex: 1, height: 8, background: PANEL_2, borderRadius: 9, overflow: "hidden" }}><div className="inv-g" style={{ width: `${Math.min(100, (v / Math.max(invested, value, 1)) * 100)}%`, height: "100%", background: c, borderRadius: 9, animationDelay: l === "Value" ? "0.12s" : "0s" }} /></div>
               <span style={{ width: 66, textAlign: "right", fontFamily: mono, fontSize: 12.5, fontWeight: 700, color: INK }}>{inrC(v)}</span>
             </div>
           ))}
@@ -4683,7 +4693,7 @@ function StockPortfolio({ holdings, setHoldings }) {
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
           <span style={chipSt(up(pl))}>{pl >= 0 ? "Profit" : "Loss"} {sgn(pl)}{inr(Math.abs(pl))}</span>
           {list.some((h) => Number(h.prev) > 0) && <span style={chipSt(up(dayPl))}>Today {sgn(dayPl)}{inr(Math.abs(dayPl))}</span>}
-          <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 5, fontSize: 11.5, color: INK_FAINT }}><span style={{ width: 7, height: 7, borderRadius: 99, background: lastAt ? TEAL : INK_FAINT }} />{lastAt ? fmtTime(lastAt) : "\u2013"}</span>
+          <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 5, fontSize: 11.5, color: INK_FAINT }}><span className={lastAt ? "inv-p" : ""} style={{ width: 7, height: 7, borderRadius: 99, background: lastAt ? TEAL : INK_FAINT }} />{lastAt ? fmtTime(lastAt) : "\u2013"}</span>
         </div>
         {refreshMsg && <div style={{ fontSize: 12, color: CORAL, marginTop: 6, lineHeight: 1.4 }}>{refreshMsg}</div>}
       </Card>
@@ -4710,7 +4720,7 @@ function StockPortfolio({ holdings, setHoldings }) {
           <Card style={{ padding: 14, borderRadius: 20 }}>
             <div style={capStyle}>1. Stocks, ETFs and mutual funds</div>
             <div style={{ display: "flex", alignItems: "center", gap: 14, marginTop: 10 }}>
-              <DonutChart data={typeTotals.filter((t) => t.n > 0)} size={128} strokeWidth={20} centerLabel="Total" centerValue={inrC(grand)} />
+              <DonutChart anim data={typeTotals.filter((t) => t.n > 0)} size={128} strokeWidth={20} centerLabel="Total" centerValue={inrC(grand)} />
               <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 9 }}>
                 {typeTotals.filter((t) => t.n > 0).map((t) => (
                   <div key={t.k}>
