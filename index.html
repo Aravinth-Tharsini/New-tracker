@@ -4260,7 +4260,7 @@ function StockPortfolio({ holdings, setHoldings }) {
     stockQuote(r.symbol).then((p) => setPicked((c) => { if (!(c && c.symbol === r.symbol)) return c; const nm = c.name || p.name || c.code; const etf = c.type === "ETF" || /\bETF\b|BeES|\bFUND\b/i.test(nm); return { ...c, price: p.price, prev: p.prev, name: nm, type: etf ? "ETF" : (c.type || "EQUITY"), sector: etf && (!c.sector || c.sector === "Other") ? stockEtfSector(nm) : c.sector, loading: false }; }))
       .catch(() => setPicked((c) => (c && c.symbol === r.symbol ? { ...c, loading: false, err: true } : c)));
   };
-  const nQty = parseFloat(qty) || 0, nBuy = parseFloat(buy) || 0;
+  const nQty = parseFloat(qty) || 0, nTotal = parseFloat(buy) || 0, nBuy = nQty > 0 ? nTotal / nQty : 0; // buy = total investment typed; nBuy = average price (auto)
   const canSave = nQty > 0 && nBuy > 0 && (manual ? mName.trim().length > 0 && parseFloat(mPrice) > 0 : !!picked && (picked.price > 0 || parseFloat(typedPrice) > 0));
   const saveNew = () => {
     if (!canSave) return;
@@ -4286,11 +4286,16 @@ function StockPortfolio({ holdings, setHoldings }) {
     });
     resetAdd(); setAdding(false);
   };
-  const openEdit = (h) => { setDelId(null); setEditId(h.id); setEQty(String(h.qty ?? "")); setEBuy(String(h.avg ?? "")); setEPrice(String(h.price ?? "")); setESector(stockSectorOf(h)); setEKind(stockKindOf(h)); setEDomain(h.domain || ""); };
+  const openEdit = (h) => { setDelId(null); setEditId(h.id); setEQty(String(h.qty ?? "")); setEBuy(String(Math.round((Number(h.qty) || 0) * (Number(h.avg) || 0) * 100) / 100 || "")); setEPrice(String(h.price ?? "")); setESector(stockSectorOf(h)); setEKind(stockKindOf(h)); setEDomain(h.domain || ""); };
   const saveEdit = () => {
-    const nq = parseFloat(eQty), nb = parseFloat(eBuy), np = parseFloat(ePrice);
-    if (!(nq > 0) || !(nb > 0)) return;
-    setHoldings((prev) => (Array.isArray(prev) ? prev : []).map((x) => (x && x.id === editId ? (() => { const base = { ...x, kindSet: undefined }; const kindSet = x.kind === "MF" ? undefined : eKind !== stockKindOf(base) ? eKind : undefined; const x2 = { ...x, kindSet }; return { ...x2, qty: nq, avg: nb, price: np > 0 ? np : x.price, sectorSet: eSector !== stockAutoSector(x2) ? eSector : undefined, domain: String(eDomain || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0], ...(np > 0 && np !== x.price ? { priceAt: new Date().toISOString() } : {}) }; })() : x)));
+    // Only Quantity and Total investment are edited. Average price = total / quantity (auto). Current price comes from the live update.
+    const nq = parseFloat(eQty), nt = parseFloat(eBuy), np = parseFloat(ePrice);
+    if (!(nq > 0) || !(nt > 0)) return;
+    setHoldings((prev) => (Array.isArray(prev) ? prev : []).map((x) => {
+      if (!(x && x.id === editId)) return x;
+      const noFeed = !x.symbol && !x.schemeCode; // manual item: no live price, so its price can be typed
+      return { ...x, qty: nq, avg: nt / nq, ...(noFeed && np > 0 && np !== x.price ? { price: np, priceAt: new Date().toISOString() } : {}) };
+    }));
     setEditId(null);
   };
   const delHolding = (id) => { setHoldings((prev) => (Array.isArray(prev) ? prev : []).filter((x) => x && x.id !== id)); setDelId(null); if (editId === id) setEditId(null); };
@@ -4402,9 +4407,9 @@ function StockPortfolio({ holdings, setHoldings }) {
         <div style={{ marginTop: 10 }}>
           <div style={inputRow}>
             <div style={{ flex: 1, minWidth: 0 }}><FL t={picked && picked.mf ? "Units" : "Quantity"}><TextField type="number" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} placeholder="0" style={{ width: "100%", fontFamily: mono }} /></FL></div>
-            <div style={{ flex: 1, minWidth: 0 }}><FL t={picked && picked.mf ? "Buy NAV (₹)" : "Buy price (₹)"}><TextField type="number" inputMode="decimal" value={buy} onChange={(e) => setBuy(e.target.value)} placeholder="0" style={{ width: "100%", fontFamily: mono }} /></FL></div>
+            <div style={{ flex: 1, minWidth: 0 }}><FL t="Total investment (₹)"><TextField type="number" inputMode="decimal" value={buy} onChange={(e) => setBuy(e.target.value)} placeholder="0" style={{ width: "100%", fontFamily: mono }} /></FL></div>
           </div>
-          {nQty > 0 && nBuy > 0 && <div style={{ fontSize: 12.5, color: INK_DIM, marginTop: 8 }}>You invest <b style={{ color: INK, fontFamily: mono }}>{inr(nQty * nBuy)}</b></div>}
+          {nQty > 0 && nBuy > 0 && <div style={{ fontSize: 12.5, color: INK_DIM, marginTop: 8 }}>You invest <b style={{ color: INK, fontFamily: mono }}>{inr(nTotal)}</b> {"\u00b7"} Average price <b style={{ color: INK, fontFamily: mono }}>{stockPrice(nBuy)}</b> (auto)</div>}
           <button type="button" onClick={saveNew} disabled={!canSave} style={{ marginTop: 10, width: "100%", border: "none", borderRadius: 12, padding: "12px 14px", fontSize: 15, fontWeight: 750, fontFamily: "inherit", cursor: canSave ? "pointer" : "default", background: canSave ? BRASS : PANEL_2, color: canSave ? "#fff" : INK_FAINT }}>Save stock</button>
         </div>
       )}
@@ -4445,20 +4450,10 @@ function StockPortfolio({ holdings, setHoldings }) {
           <div style={{ marginTop: 8, background: PANEL_2, borderRadius: 14, padding: 10, display: "flex", flexDirection: "column", gap: 8 }}>
             <div style={inputRow}>
               <div style={{ flex: 1, minWidth: 0 }}><FL t={h.kind === "MF" ? "Units" : "Quantity"}><TextField type="number" inputMode="decimal" value={eQty} onChange={(e) => setEQty(e.target.value)} style={{ width: "100%", fontFamily: mono, background: PANEL }} /></FL></div>
-              <div style={{ flex: 1, minWidth: 0 }}><FL t="Average buy price (₹)"><TextField type="number" inputMode="decimal" value={eBuy} onChange={(e) => setEBuy(e.target.value)} style={{ width: "100%", fontFamily: mono, background: PANEL }} /></FL></div>
+              <div style={{ flex: 1, minWidth: 0 }}><FL t="Total investment (₹)"><TextField type="number" inputMode="decimal" value={eBuy} onChange={(e) => setEBuy(e.target.value)} style={{ width: "100%", fontFamily: mono, background: PANEL }} /></FL></div>
             </div>
-            <FL t="Current price (₹)"><TextField type="number" inputMode="decimal" value={ePrice} onChange={(e) => setEPrice(e.target.value)} style={{ width: "100%", fontFamily: mono, background: PANEL }} /></FL>
-            <FL t="Website for logo (optional)"><TextField value={eDomain} onChange={(e) => setEDomain(e.target.value)} placeholder="e.g. tcs.com" autoCapitalize="none" style={{ width: "100%", background: PANEL }} /></FL>
-            {h.kind !== "MF" && <FL t="Type (set automatically, change only if wrong)">
-              <div style={{ display: "flex", background: PANEL, borderRadius: 12, padding: 3, gap: 2 }}>
-                {[["stock", "Stock"], ["etf", "ETF"]].map(([k, l]) => <button key={k} type="button" onClick={() => { setEKind(k); const t = { ...h, kindSet: k }; setESector(stockAutoSector(t)); }} style={{ flex: 1, border: "none", borderRadius: 9, padding: "8px 4px", fontSize: 14, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", background: eKind === k ? BRASS : "transparent", color: eKind === k ? "#fff" : INK_FAINT }}>{l}</button>)}
-              </div>
-            </FL>}
-            <FL t="Sector (set automatically, change only if wrong)">
-              <select value={eSector} onChange={(e) => setESector(e.target.value)} style={{ width: "100%", background: PANEL, border: "none", borderRadius: 12, padding: "10px 11px", color: INK, fontSize: 16, outline: "none", fontFamily: "inherit" }}>
-                {STOCK_SECTOR_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
-              </select>
-            </FL>
+            {parseFloat(eQty) > 0 && parseFloat(eBuy) > 0 && <div style={{ fontSize: 12.5, color: INK_DIM }}>Average price <b style={{ color: INK, fontFamily: mono }}>{stockPrice(parseFloat(eBuy) / parseFloat(eQty))}</b> (auto)</div>}
+            {!h.symbol && !h.schemeCode && <FL t="Current price (₹)"><TextField type="number" inputMode="decimal" value={ePrice} onChange={(e) => setEPrice(e.target.value)} style={{ width: "100%", fontFamily: mono, background: PANEL }} /></FL>}
             <div style={{ display: "flex", gap: 8 }}>
               <button type="button" onClick={() => setEditId(null)} style={{ flex: 1, border: `1px solid ${LINE}`, background: "transparent", color: INK_DIM, borderRadius: 12, padding: "10px", fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>Cancel</button>
               <button type="button" onClick={saveEdit} disabled={!(parseFloat(eQty) > 0 && parseFloat(eBuy) > 0)} style={{ flex: 1, border: "none", background: BRASS, color: "#fff", borderRadius: 12, padding: "10px", fontSize: 14, fontWeight: 750, cursor: "pointer", fontFamily: "inherit", opacity: parseFloat(eQty) > 0 && parseFloat(eBuy) > 0 ? 1 : 0.5 }}>Save</button>
@@ -4474,7 +4469,7 @@ function StockPortfolio({ holdings, setHoldings }) {
   const items = list.map((h) => ({ id: h.id, kind: stockKindOf(h), label: h.code || h.name, sector: stockSectorOf(h), amt: amtOf(h) })).filter((x) => x.amt > 0);
   const grand = items.reduce((a, x) => a + x.amt, 0);
   const groupSectors = (arr) => { const m = {}; arr.forEach((x) => { const g = m[x.sector] || (m[x.sector] = { label: x.sector, value: 0, items: [] }); g.value += x.amt; g.items.push(x); }); return Object.values(m).sort((a, b) => b.value - a.value); };
-  const typeTotals = TYPE_META.map(([k, l, c]) => { const arr = items.filter((x) => x.kind === k); return { k, label: l, color: c, value: arr.reduce((a, x) => a + x.amt, 0), n: arr.length }; });
+  const typeTotals = TYPE_META.map(([k, l, c]) => { const arr = items.filter((x) => x.kind === k); return { k, label: l, color: c, value: arr.reduce((a, x) => a + x.amt, 0), n: arr.length }; }).sort((a, b) => b.value - a.value); // biggest first
   const capStyle = { fontSize: 11.5, fontWeight: 700, color: INK_FAINT, letterSpacing: 0.3, textTransform: "uppercase" };
   const sectorCard = (title, kindKey) => {
     const arr = items.filter((x) => x.kind === kindKey);
@@ -4563,7 +4558,7 @@ function StockPortfolio({ holdings, setHoldings }) {
   const profitView = (() => {
     if (pItems.length === 0) return <Card style={{ padding: 16, borderRadius: 20 }}><div style={{ textAlign: "center", color: INK_FAINT, fontSize: 13.5, lineHeight: 1.5 }}>Add at least one stock, ETF or mutual fund to see your profit.</div></Card>;
     const allPl = pSumOf(pItems), allInv = pItems.reduce((a, x) => a + x.inv, 0);
-    const types = TYPE_META.map(([k, l, c]) => { const arr = pItems.filter((x) => x.kind === k); return { k, label: l, color: c, n: arr.length, pl: pSumOf(arr) }; }).filter((t) => t.n > 0);
+    const types = TYPE_META.map(([k, l, c]) => { const arr = pItems.filter((x) => x.kind === k); return { k, label: l, color: c, n: arr.length, pl: pSumOf(arr) }; }).filter((t) => t.n > 0).sort((a, b) => b.pl - a.pl); // highest profit first
     const tt = pTot(types.map((t) => t.pl));
     const donut = types.map((t) => ({ ...t, value: pW(t.pl, tt) }));
     const pSectors = pGroup(pItems);
@@ -4607,11 +4602,9 @@ function StockPortfolio({ holdings, setHoldings }) {
           </div>
           <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 10 }}>Total {allPl >= 0 ? "profit" : "loss"} on your invested amount <b style={{ fontFamily: mono }}>{inr(allInv)}</b>: <b style={{ fontFamily: mono, color: up(allPl) }}>{pFmt(allPl)}</b> ({sgn(allPl)}{Math.abs(allInv > 0 ? (allPl / allInv) * 100 : 0).toFixed(1)}%)</div>
         </Card>
-        {pSectorCard("2. ETF profit \u2014 sector wise", "etf")}
-        {pSectorCard("3. Stock profit \u2014 sector wise", "stock")}
-        {pItems.some((x) => x.kind === "mf") && pSectorCard("Mutual fund profit \u2014 by type", "mf")}
+        {types.map((t, i) => pSectorCard(`${i + 2}. ${t.k === "etf" ? "ETF profit \u2014 sector wise" : t.k === "stock" ? "Stock profit \u2014 sector wise" : "Mutual fund profit \u2014 by type"}`, t.k))}
         <Card style={{ padding: 14, borderRadius: 20 }}>
-          <div style={capStyle}>4. Overall sector profit</div>
+          <div style={capStyle}>{types.length + 2}. Overall sector profit</div>
           <div style={{ fontSize: 12, color: INK_FAINT, marginTop: 3 }}>Stocks, ETFs and funds together</div>
           <div style={{ display: "flex", flexDirection: "column", gap: 13, marginTop: 12 }}>
             {pSectors.map((g, i) => {
@@ -4694,11 +4687,9 @@ function StockPortfolio({ holdings, setHoldings }) {
             </div>
             <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 10 }}>Percent of your total {basis === "invested" ? "invested amount" : "current value"}: <b style={{ fontFamily: mono }}>{inr(grand)}</b></div>
           </Card>
-          {sectorCard("2. ETF allocation \u2014 sector wise", "etf")}
-          {sectorCard("3. Stock allocation \u2014 sector wise", "stock")}
-          {typeTotals[2].value > 0 && sectorCard("Mutual fund allocation \u2014 by type", "mf")}
+          {typeTotals.filter((t) => t.n > 0).map((t, i) => sectorCard(`${i + 2}. ${t.k === "etf" ? "ETF allocation \u2014 sector wise" : t.k === "stock" ? "Stock allocation \u2014 sector wise" : "Mutual fund allocation \u2014 by type"}`, t.k))}
           <Card style={{ padding: 14, borderRadius: 20 }}>
-            <div style={capStyle}>4. Overall sector allocation</div>
+            <div style={capStyle}>{typeTotals.filter((t) => t.n > 0).length + 2}. Overall sector allocation</div>
             <div style={{ fontSize: 12, color: INK_FAINT, marginTop: 3 }}>Stocks, ETFs and funds together</div>
             <div style={{ display: "flex", flexDirection: "column", gap: 13, marginTop: 12 }}>
               {allSectors.map((g, i) => {
