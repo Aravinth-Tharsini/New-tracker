@@ -4860,7 +4860,8 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
     const todayD = mk === initialMonth ? now.getDate() : (mk < initialMonth ? D + 1 : 0); // past month: all weeks over, future month: none started
     const daysLeft = Math.max(0, D - todayD + 1);
     const eRows = rowsOf("expense");
-    const itemRows = eRows.filter((r) => !isInside(r, eRows));
+    const WEEK_CATS = ["outside food", "grocery", "fuel", "water"]; // weekly limit covers only these main categories
+    const itemRows = eRows.filter((r) => !isInside(r, eRows) && WEEK_CATS.indexOf(allocLow(r.group || r.name)) >= 0);
     const base = itemRows.map((r) => { const amt = parseFloat(r.amount) || 0; const rem = Math.max(0, amt - allocUsed(r, eRows, spent)); return { r, amt, rate: daysLeft > 0 ? rem / daysLeft : 0 }; });
     const defs = [[1, 7], [8, 14], [15, 21], [22, D]];
     const weeks = defs.map(([s0, e0], i) => {
@@ -4873,7 +4874,7 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
         const allowed = state === "past" ? null : state === "current" ? used + rate * daysIn : rate * days;
         return { r, amt, used, allowed };
       });
-      const totalUsed = Object.entries(wSp).filter(([k]) => k.indexOf("|") < 0 && k !== "investment").reduce((t, [, v]) => t + v, 0);
+      const totalUsed = Object.entries(wSp).filter(([k]) => k.indexOf("|") < 0 && WEEK_CATS.indexOf(k) >= 0).reduce((t, [, v]) => t + v, 0);
       const planUsed = items.reduce((t, x) => t + x.used, 0);
       const allowedSum = state === "past" ? null : items.reduce((t, x) => t + (x.allowed || 0), 0);
       return { n: i + 1, s0, e0, days, state, items, planUsed, unplanned: Math.max(0, totalUsed - planUsed), allowedSum };
@@ -5069,7 +5070,7 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
             <button type="button" onClick={() => setWeekOpen(!weekOpen)} style={{ display: "flex", width: "100%", alignItems: "center", justifyContent: "space-between", background: "transparent", border: "none", padding: 0, cursor: "pointer", fontFamily: "inherit" }}>
               <div style={{ textAlign: "left" }}>
                 <div style={{ fontSize: 14, fontWeight: 800, color: INK, fontFamily: disp }}>Weekly limit by allocation</div>
-                <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 2 }}>Each item's unspent plan, split by days</div>
+                <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 2 }}>Outside Food, Grocery, Fuel &amp; Water, split by days</div>
               </div>
               <ChevronRight size={18} color={INK_FAINT} style={{ transform: weekOpen ? "rotate(90deg)" : "none", transition: "transform .18s ease" }} />
             </button>
@@ -5090,7 +5091,7 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
                 <div style={{ display: "flex", justifyContent: "space-between", fontFamily: mono, fontSize: 11.5, color: INK_DIM, marginTop: 3 }}>
                   <span>Allowed {w.allowedSum == null ? "\u2014" : inr(Math.round(w.allowedSum))}</span><span>Used {inr(w.planUsed)}</span>
                 </div>
-                {w.items.length === 0 && <div style={{ fontSize: 12, color: INK_FAINT, marginTop: 10 }}>Add expense allocations to get weekly limits.</div>}
+                {w.items.length === 0 && <div style={{ fontSize: 12, color: INK_FAINT, marginTop: 10 }}>Add Outside Food, Grocery, Fuel or Water allocations to get weekly limits.</div>}
                 {w.items.map((x) => {
                   const r = x.r, gk = r.group ? allocIconKey(r) : r.name;
                   const RI = EXPENSE_GROUP_ICON[gk] || Receipt, rc = EXPENSE_GROUP_COLOR[gk] || BRASS;
