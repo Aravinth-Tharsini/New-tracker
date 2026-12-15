@@ -4843,6 +4843,13 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
   const sum = (rows) => rows.reduce((a, r) => a + (parseFloat(r.amount) || 0), 0);
   const eTotal = sum(rowsOf("expense").filter((r) => !isInside(r, rowsOf("expense")))), sTotal = sum(rowsOf("saving"));
   const eLeft = eTotal, sLeft = sTotal; // planned amounts
+  // Allocation balance = planned money NOT yet spent (planned minus used, per item) - compare it with the actual balance.
+  const allocLeft = (() => {
+    const er = rowsOf("expense").reduce((t, r) => (isInside(r, rowsOf("expense")) ? t : t + Math.max(0, (parseFloat(r.amount) || 0) - allocUsed(r, rowsOf("expense"), spent))), 0);
+    let invDone = false;
+    const sr = rowsOf("saving").reduce((t, r) => { const a2 = parseFloat(r.amount) || 0; const n = String(r.name || "").toLowerCase(); if ((n === "investments" || n === "investment") && !invDone) { invDone = true; return t + Math.max(0, a2 - (spent["investment"] || 0)); } return t + a2; }, 0);
+    return er + sr;
+  })();
   const free = budget - eLeft - sLeft;
   const spentTotal = Object.entries(spent).filter(([k]) => k.indexOf("|") < 0).reduce((a, [, v]) => a + v, 0);
   const setRows = (kind, rows) => setMonthly((prev) => { const c = prev[mk] || {}; const a = c.allocation || {}; return { ...prev, [mk]: { ...c, allocation: { ...a, [kind]: rows } } }; });
@@ -5016,7 +5023,7 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
             </div>
             <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
               {tileBox("Actual balance", availableFor ? money(availableFor(mk)) : "\u2014", "Same as Finance", INK, PANEL_2)}
-              {tileBox("Spending balance", money(budget - spentTotal), `Spent ${inr(spentTotal)}`, budget - spentTotal < 0 ? CORAL : TEAL, budget - spentTotal < 0 ? "rgba(255,59,48,0.09)" : "rgba(38,160,106,0.10)")}
+              {(() => { const act = availableFor ? availableFor(mk) : null; const gap = act == null ? 0 : allocLeft - act; const short = gap > 1; return tileBox("Allocation balance", money(allocLeft), act == null ? "Planned, not spent yet" : short ? `${inr(gap)} more than actual balance` : "Covered by actual balance", short ? CORAL : TEAL, short ? "rgba(255,59,48,0.09)" : "rgba(38,160,106,0.10)"); })()}
             </div>
             {budget <= 0 && <div style={{ fontSize: 12, color: INK_FAINT, marginTop: 10, lineHeight: 1.4 }}>Add money in Finance → Monthly budget to start allocating.</div>}
           </Card>
