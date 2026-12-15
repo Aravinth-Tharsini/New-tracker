@@ -4973,6 +4973,7 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
         const overCut = overBest ? Math.min(overBest.room, -remaining) : 0;
         const base = Math.max(budget, allocated, 1);
         const w = (v) => `${(Math.max(0, v) / base) * 100}%`;
+        const money = (v) => (v < 0 ? `-${inr(Math.abs(v))}` : inr(v));
         const nav = (d, label, Ic) => <button type="button" onClick={() => step(d)} aria-label={label} style={{ width: 36, height: 36, borderRadius: 12, border: "none", background: PANEL_2, color: INK, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 }}><Ic size={18} /></button>;
         const tileBox = (label, val, sub, color, bg) => (
           <div style={{ flex: 1, minWidth: 0, background: bg, borderRadius: 16, padding: "10px 12px" }}>
@@ -5012,6 +5013,10 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
             <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
               {tileBox("Planned", inr(allocated), `${aPct}% of your money`, BRASS, "rgba(0,113,227,0.09)")}
               {tileBox(over ? "Over by" : "Left to plan", inr(Math.abs(remaining)), over ? "Cut a plan to fix this" : `${Math.abs(budget > 0 ? 100 - aPct : 0)}% not planned yet`, over ? CORAL : TEAL, over ? "rgba(255,59,48,0.09)" : "rgba(38,160,106,0.10)")}
+            </div>
+            <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+              {tileBox("Actual balance", availableFor ? money(availableFor(mk)) : "\u2014", "Same as Finance", INK, PANEL_2)}
+              {tileBox("Spending balance", money(budget - spentTotal), `Spent ${inr(spentTotal)}`, budget - spentTotal < 0 ? CORAL : TEAL, budget - spentTotal < 0 ? "rgba(255,59,48,0.09)" : "rgba(38,160,106,0.10)")}
             </div>
             {budget <= 0 && <div style={{ fontSize: 12, color: INK_FAINT, marginTop: 10, lineHeight: 1.4 }}>Add money in Finance → Monthly budget to start allocating.</div>}
           </Card>
