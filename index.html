@@ -4836,10 +4836,14 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
     });
     return t;
   })();
-  const budget = Math.max(0, availableFor ? availableFor(mk) + plannedBackSpend : (parseFloat(cur.income) || 0));
+  // "Money to plan" = the amount entered in Finance -> Monthly budget for THIS month (online + cash), e.g. the same
+  // figure Finance shows as "spent X of <amount>". It does not move when money is spent.
+  const budget = Math.max(0, parseFloat(cur.income) || 0);
+  const planBase = budget;
   const sum = (rows) => rows.reduce((a, r) => a + (parseFloat(r.amount) || 0), 0);
   const eTotal = sum(rowsOf("expense").filter((r) => !isInside(r, rowsOf("expense")))), sTotal = sum(rowsOf("saving"));
-  const free = budget - eTotal - sTotal;
+  const eLeft = eTotal, sLeft = sTotal; // planned amounts
+  const free = budget - eLeft - sLeft;
   const spentTotal = Object.entries(spent).filter(([k]) => k.indexOf("|") < 0).reduce((a, [, v]) => a + v, 0);
   const setRows = (kind, rows) => setMonthly((prev) => { const c = prev[mk] || {}; const a = c.allocation || {}; return { ...prev, [mk]: { ...c, allocation: { ...a, [kind]: rows } } }; });
   const addRow = (name, amt) => { const n = (name || "").trim(); if (!n) return; setRows(tab, [...rowsOf(tab), { id: "al" + Date.now() + Math.floor(Math.random() * 1000), name: n, amount: amt === "" || amt == null ? "" : String(amt) }]); setAdding(false); setSavMode(null); };
@@ -4872,7 +4876,7 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
   const prevAlloc = (monthly[allocShiftMonth(mk, -1)] || {}).allocation || {};
   const canCopy = tab !== "summary" && rowsOf(tab).length === 0 && (prevAlloc[tab] || []).length > 0;
   const copyPrev = () => setRows(tab, (prevAlloc[tab] || []).map((r, i) => ({ ...r, id: "al" + Date.now() + i })));
-  const pctOf = (v) => (budget > 0 ? Math.round((v / budget) * 100) : 0);
+  const pctOf = (v) => (planBase > 0 ? Math.round((v / planBase) * 100) : 0);
   const kind = tab === "saving" ? "saving" : "expense";
   const accent = kind === "saving" ? TEAL : BRASS;
   const total = kind === "saving" ? sTotal : eTotal;
@@ -4948,7 +4952,7 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
       <button type="button" onClick={() => setAdding(false)} style={{ border: `1px solid ${LINE}`, background: "transparent", color: INK_DIM, borderRadius: 980, padding: "5px 12px", fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>Cancel</button>
     </div>
   );
-  const barBase = Math.max(budget, eTotal + sTotal, 1);
+  const barBase = Math.max(budget, eLeft + sLeft, 1);
   const seg = (v, c) => <div style={{ width: `${(Math.max(0, v) / barBase) * 100}%`, background: c, height: "100%" }} />;
   const statRow = (label, v, c, sub) => (
     <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 0", borderTop: `1px solid ${LINE}` }}>
@@ -4960,7 +4964,7 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       {(() => {
-        const allocated = eTotal + sTotal;
+        const allocated = eLeft + sLeft;
         const remaining = budget - allocated;
         const over = remaining < 0;
         const aPct = budget > 0 ? Math.round((allocated / budget) * 100) : 0;
@@ -4993,11 +4997,11 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
               <div style={{ fontFamily: mono, fontSize: fitPx(inr(budget), 32, 20), fontWeight: 800, color: INK, letterSpacing: "-0.02em", lineHeight: 1.1, marginTop: 3, overflowWrap: "anywhere" }}>{inr(budget)}</div>
             </div>
             <div style={{ display: "flex", height: 10, borderRadius: 99, overflow: "hidden", background: PANEL_2, marginTop: 12 }}>
-              <div style={{ width: w(eTotal), background: BRASS }} />
-              <div style={{ width: w(sTotal), background: TEAL }} />
+              <div style={{ width: w(eLeft), background: BRASS }} />
+              <div style={{ width: w(sLeft), background: TEAL }} />
               {over && <div style={{ width: w(-remaining), background: CORAL }} />}
             </div>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", marginTop: 8 }}>{dot(BRASS, "Expenses", eTotal)}{dot(TEAL, "Savings", sTotal)}{over ? dot(CORAL, "Over budget", -remaining) : null}</div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", marginTop: 8 }}>{dot(BRASS, "Expenses", eLeft)}{dot(TEAL, "Savings", sLeft)}{over ? dot(CORAL, "Over budget", -remaining) : null}</div>
             {over && <div style={{ marginTop: 10, fontSize: 13.5, fontWeight: 750, lineHeight: 1.4, color: CORAL }}>{`You planned ${inr(allocated)} but have ${inr(budget)}. Reduce ${inr(-remaining)}.`}</div>}
             {overBest && (
               <div style={{ marginTop: 8, display: "flex", alignItems: "center", gap: 10, background: "rgba(255,149,0,0.10)", borderRadius: 14, padding: "9px 10px" }}>
@@ -5049,7 +5053,7 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
                         {kind === "expense" && r.all ? <span style={{ fontSize: 11, fontWeight: 700, color: INK_DIM, background: PANEL_2, borderRadius: 99, padding: "2px 8px" }}>All</span> : null}
                         {kind === "expense" && isInside(r, rowsOf("expense")) ? <span style={{ fontSize: 11, fontWeight: 700, color: INK_DIM, background: PANEL_2, borderRadius: 99, padding: "2px 8px" }}>Inside {r.group}</span> : null}
                         {r.goalId ? <span style={{ fontSize: 11, fontWeight: 700, color: INK_DIM, background: PANEL_2, borderRadius: 99, padding: "2px 8px" }}>Financial goal</span> : null}
-                        <span style={{ fontSize: 11.5, color: INK_DIM }}>{budget > 0 ? `${pctOf(a)}% of your money` : "No budget yet"}</span>
+                        <span style={{ fontSize: 11.5, color: INK_DIM }}>{planBase > 0 ? `${pctOf(a)}% of your money` : "No budget yet"}</span>
                       </div>
                     </div>
                     <div style={{ fontFamily: mono, fontSize: 14.5, fontWeight: 800, color: INK, flexShrink: 0, textAlign: "right" }}>{inr(a)}</div>
@@ -5256,9 +5260,9 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
         return (
           <>
             <Card style={{ padding: 14, borderRadius: 20 }}>
-              <div style={{ fontSize: 12.5, color: INK_DIM, fontWeight: 650, marginBottom: 8 }}>You planned <b style={{ color: INK, fontFamily: mono }}>{inrC(eTotal + sTotal)}</b> of <b style={{ color: INK, fontFamily: mono }}>{inrC(budget)}</b></div>
+              <div style={{ fontSize: 12.5, color: INK_DIM, fontWeight: 650, marginBottom: 8 }}>You planned <b style={{ color: INK, fontFamily: mono }}>{inrC(eLeft + sLeft)}</b> of <b style={{ color: INK, fontFamily: mono }}>{inrC(budget)}</b></div>
               <div style={{ display: "flex", height: 12, borderRadius: 999, overflow: "hidden", background: PANEL_2 }}>
-                {seg(eTotal, BRASS)}{seg(sTotal, TEAL)}{seg(free > 0 ? free : 0, "transparent")}
+                {seg(eLeft, BRASS)}{seg(sLeft, TEAL)}{seg(free > 0 ? free : 0, "transparent")}
               </div>
               <div style={{ height: 8 }} />
               {sumRow("Expenses", BRASS, expAlloc, expUsed, expLeft)}
@@ -5273,8 +5277,8 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
 
             {(() => {
               // ---- Overall allocation pie chart: Expenses / Savings / Investments / Unallocated as % of the available balance ----
-              const base = Math.max(budget, totAlloc, 1);
-              const unalloc = Math.max(0, budget - totAlloc);
+              const unalloc = Math.max(0, free);
+              const base = Math.max(totAlloc + unalloc, 1);
               const pctTxt = (v) => { const x = (v / base) * 100; return x > 0 && x < 1 ? "<1%" : `${Math.round(x)}%`; };
               const parts = [
                 { label: "Expenses", value: expAlloc, color: BRASS },
@@ -5320,7 +5324,7 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
               savRows.filter(isInvRow).forEach((r, i) => items.push({ key: r.id, name: r.name, sub: "Investments", alloc: parseFloat(r.amount) || 0, used: i === 0 ? invUsed : 0, color: "#16A34A" }));
               const shown = items.filter((it) => it.alloc > 0 || it.used > 0);
               const itemsAlloc = shown.reduce((a, it) => a + it.alloc, 0);
-              const pieBase = Math.max(budget, itemsAlloc, 1);
+              const pieBase = Math.max(planBase, itemsAlloc, 1);
               const pct = (v) => { const x = (v / pieBase) * 100; return x > 0 && x < 1 ? "<1%" : `${Math.round(x)}%`; };
               return (
                 <>
