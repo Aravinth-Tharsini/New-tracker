@@ -4201,6 +4201,31 @@ function StockLogo({ h, size = 40 }) {
   if (step < srcs.length) return <div style={{ ...box, background: "#fff", border: `1px solid ${LINE}` }}><img key={srcs[step]} src={srcs[step]} alt="" width={size - 14} height={size - 14} onError={() => setStep((n) => n + 1)} style={{ display: "block" }} /></div>;
   return <div style={{ ...box, background: hexA(col, 0.16), color: col, fontWeight: 800, fontSize: Math.round(size * 0.34), fontFamily: disp }}>{(code || String((h && h.name) || "?")).slice(0, 2).toUpperCase()}</div>;
 }
+function StackBar({ parts, h = 12 }) {
+  const tot = parts.reduce((a, p) => a + Math.max(p.v, 0), 0);
+  if (!(tot > 0)) return null;
+  return <div style={{ display: "flex", height: h, borderRadius: 99, overflow: "hidden", gap: 2, background: PANEL_2 }}>{parts.filter((p) => p.v > 0).map((p, i) => <div key={i} style={{ width: `${(p.v / tot) * 100}%`, background: p.color }} />)}</div>;
+}
+function PlBars({ rows }) {
+  const mx = Math.max(1, ...rows.map((r) => Math.abs(r.pl)));
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      {rows.map((r) => {
+        const pos = r.pl >= 0, w = (Math.abs(r.pl) / mx) * 50;
+        return (
+          <div key={r.key} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12 }}>
+            <span style={{ width: 64, flexShrink: 0, color: INK_DIM, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.label}</span>
+            <div style={{ flex: 1, position: "relative", height: 16 }}>
+              <div style={{ position: "absolute", left: "50%", top: 0, bottom: 0, width: 1, background: LINE }} />
+              <div style={{ position: "absolute", top: 2, bottom: 2, borderRadius: 6, background: pos ? TEAL : CORAL, width: `${w}%`, left: pos ? "50%" : `${50 - w}%` }} />
+            </div>
+            <span style={{ width: 58, textAlign: "right", flexShrink: 0, fontFamily: mono, fontWeight: 700, color: pos ? TEAL : CORAL }}>{pos ? "+" : "\u2212"}{inrC(Math.abs(r.pl))}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 function StockPortfolio({ holdings, setHoldings }) {
   const list = (Array.isArray(holdings) ? holdings : []).filter((h) => h && typeof h === "object");
   const [view, setView] = useState("holdings");
@@ -4342,6 +4367,7 @@ function StockPortfolio({ holdings, setHoldings }) {
     </div>
   );
   const inputRow = { display: "flex", gap: 10 };
+  const chipSt = (c) => ({ background: `color-mix(in srgb, ${c} 14%, transparent)`, color: c, borderRadius: 99, padding: "5px 10px", fontSize: 12.5, fontWeight: 750, fontFamily: mono, whiteSpace: "nowrap" });
   const addForm = (
     <Card style={{ padding: 14, borderRadius: 20 }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -4425,20 +4451,21 @@ function StockPortfolio({ holdings, setHoldings }) {
           <StockLogo h={h} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 14.5, fontWeight: 750, color: INK, lineHeight: 1.25, overflowWrap: "anywhere" }}>{h.name}</div>
-            <div style={{ fontSize: 12, color: INK_FAINT, marginTop: 2 }}>{h.kind === "MF" ? "Mutual fund \u00b7 " : h.code ? `${h.code} \u00b7 ${h.exchange}${stockKindOf(h) === "etf" ? " \u00b7 ETF" : ""} \u00b7 ` : ""}{qn} {h.kind === "MF" ? "units" : qn === 1 ? "share" : "shares"} {"\u00b7"} avg {stockPrice(avg)}</div>
+            <div style={{ fontSize: 12, color: INK_FAINT, marginTop: 2, fontFamily: mono }}>{h.code ? h.code + " \u00b7 " : ""}{qn} \u00d7 {stockPrice(avg)}</div>
           </div>
           <div style={{ textAlign: "right", flexShrink: 0 }}>
             <div style={{ fontFamily: mono, fontSize: 14.5, fontWeight: 800, color: INK }}>{inr(cur)}</div>
-            <div style={{ fontFamily: mono, fontSize: 12, fontWeight: 700, color: up(hpl), marginTop: 2 }}>{sgn(hpl)}{inr(Math.abs(hpl))} ({sgn(hpct)}{Math.abs(hpct).toFixed(1)}%)</div>
+            <div style={{ ...chipSt(up(hpl)), display: "inline-block", marginTop: 3, padding: "2px 8px", fontSize: 11.5 }}>{sgn(hpl)}{inrC(Math.abs(hpl))} {"\u00b7"} {Math.abs(hpct).toFixed(1)}%</div>
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 4 }}>
-          <span style={{ fontSize: 12, color: INK_DIM }}>{h.kind === "MF" ? "NAV" : "Price"} <b style={{ fontFamily: mono, color: INK }}>{price > 0 ? stockPrice(price) : "\u2013"}</b>{dchg !== null ? <span style={{ color: up(dchg), fontWeight: 700 }}> {dchg >= 0 ? "\u25B2" : "\u25BC"} {Math.abs(dchg).toFixed(2)}% today</span> : null}</span>
+          <span style={{ fontSize: 12, color: INK_DIM }}><b style={{ fontFamily: mono, color: INK }}>{price > 0 ? stockPrice(price) : "\u2013"}</b>{dchg !== null ? <span style={{ color: up(dchg), fontWeight: 700 }}> {dchg >= 0 ? "\u25B2" : "\u25BC"} {Math.abs(dchg).toFixed(2)}%</span> : null}</span>
           <div style={{ display: "flex" }}>
             <IconAction onClick={() => (editId === h.id ? setEditId(null) : openEdit(h))} style={{ width: 38, height: 38, minWidth: 38 }} title="Edit"><Pencil size={16} /></IconAction>
             <IconAction onClick={() => { setEditId(null); setDelId(delId === h.id ? null : h.id); }} style={{ width: 38, height: 38, minWidth: 38 }} title="Delete"><Trash2 size={16} /></IconAction>
           </div>
         </div>
+        <div style={{ height: 3, background: PANEL_2, borderRadius: 9, marginTop: 7, overflow: "hidden" }}><div style={{ width: `${value > 0 ? Math.min(100, (cur / value) * 100) : 0}%`, height: "100%", background: up(hpl), opacity: 0.55 }} /></div>
         {delId === h.id && (
           <div style={{ marginTop: 6, background: "rgba(255,59,48,0.08)", borderRadius: 12, padding: "9px 10px", display: "flex", alignItems: "center", gap: 8 }}>
             <span style={{ flex: 1, fontSize: 12.5, color: INK, lineHeight: 1.35 }}>Remove {h.name} from your list?</span>
@@ -4478,22 +4505,19 @@ function StockPortfolio({ holdings, setHoldings }) {
     return (
       <Card key={kindKey} style={{ padding: 14, borderRadius: 20 }}>
         <div style={capStyle}>{title}</div>
-        {tot > 0 && <div style={{ fontSize: 12.5, color: INK_DIM, marginTop: 4 }}><b style={{ fontFamily: mono, color: INK }}>{inr(tot)}</b> {"\u00b7"} {stockPct((tot / grand) * 100)} of all your investments</div>}
+        {tot > 0 && <div style={{ fontSize: 12.5, color: INK_DIM, marginTop: 4 }}><b style={{ fontFamily: mono, color: INK }}>{inr(tot)}</b> {"\u00b7"} {stockPct((tot / grand) * 100)}</div>}
+        {groups.length > 0 && <div style={{ marginTop: 12 }}><StackBar parts={groups.map((g, i) => ({ v: g.value, color: STOCK_COLORS[i % 8] }))} /></div>}
         {groups.length === 0 ? <div style={{ fontSize: 13, color: INK_FAINT, marginTop: 8 }}>None added yet.</div> : groups.map((g, i) => (
-          <div key={g.label} style={{ marginTop: i === 0 ? 12 : 14 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 13.5, marginBottom: 4 }}>
-              <span style={{ color: INK, fontWeight: 750 }}>{g.label}</span>
-              <span style={{ fontFamily: mono, color: INK_DIM, fontWeight: 700 }}>{stockPct((g.value / tot) * 100)} {"\u00b7"} {inrC(g.value)}</span>
+          <div key={g.label} style={{ marginTop: 12 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13.5 }}>
+              <span style={{ width: 9, height: 9, borderRadius: 99, background: STOCK_COLORS[i % 8], flexShrink: 0 }} />
+              <span style={{ flex: 1, minWidth: 0, color: INK, fontWeight: 750 }}>{g.label}</span>
+              <b style={{ fontFamily: mono, color: INK }}>{stockPct((g.value / tot) * 100)}</b>
+              <span style={{ fontFamily: mono, color: INK_FAINT, fontSize: 12.5, minWidth: 54, textAlign: "right" }}>{inrC(g.value)}</span>
             </div>
-            <ProgressBar pct={(g.value / tot) * 100} color={STOCK_COLORS[i % 7]} />
-            <div style={{ marginTop: 6, display: "flex", flexDirection: "column", gap: 3 }}>
-              {g.items.slice().sort((x, y) => y.amt - x.amt).slice(0, 5).map((x) => (
-                <div key={x.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12, color: INK_DIM }}>
-                  <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{"\u2514 "}{x.label}</span>
-                  <span style={{ fontFamily: mono, flexShrink: 0 }}>{inrC(x.amt)} {"\u00b7"} {stockPct((x.amt / tot) * 100)}</span>
-                </div>
-              ))}
-              {g.items.length > 5 && <div style={{ fontSize: 12, color: INK_FAINT }}>+ {g.items.length - 5} more</div>}
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 5, marginTop: 6, marginLeft: 17 }}>
+              {g.items.slice().sort((x, y) => y.amt - x.amt).slice(0, 5).map((x) => <span key={x.id} style={{ background: hexA(STOCK_COLORS[i % 8], 0.13), color: INK_DIM, borderRadius: 99, padding: "3px 9px", fontSize: 11.5, fontWeight: 650 }}>{x.label} {stockPct((x.amt / tot) * 100)}</span>)}
+              {g.items.length > 5 && <span style={{ fontSize: 11.5, color: INK_FAINT, padding: "3px 4px" }}>+{g.items.length - 5}</span>}
             </div>
           </div>
         ))}
@@ -4530,7 +4554,7 @@ function StockPortfolio({ holdings, setHoldings }) {
     return (
       <Card key={kindKey} style={{ padding: 14, borderRadius: 20 }}>
         <div style={capStyle}>{title}</div>
-        {arr.length > 0 && <div style={{ fontSize: 12.5, color: INK_DIM, marginTop: 4 }}><b style={{ fontFamily: mono, color: up(tot) }}>{pFmt(tot)}</b> {"\u00b7"} {tot >= 0 ? "profit" : "loss"} on these</div>}
+        {arr.length > 0 && <div style={{ fontSize: 12.5, color: INK_DIM, marginTop: 4 }}><b style={{ fontFamily: mono, color: up(tot) }}>{pFmt(tot)}</b></div>}
         {groups.length === 0 ? <div style={{ fontSize: 13, color: INK_FAINT, marginTop: 8 }}>None added yet.</div> : groups.map((g, i) => {
           const it = pTot(g.items.map((x) => x.pl));
           return (
@@ -4595,12 +4619,15 @@ function StockPortfolio({ holdings, setHoldings }) {
                     <span style={{ flex: 1, color: INK, fontWeight: 700 }}>{t.label}</span>
                     <b style={{ fontFamily: mono, color: INK }}>{pPT(t.pl, tt)}</b>
                   </div>
-                  <div style={{ fontSize: 11.5, color: INK_FAINT, marginLeft: 16, fontFamily: mono }}><span style={{ color: up(t.pl) }}>{pFmt(t.pl)}</span> {"\u00b7"} {t.n} {t.n === 1 ? "holding" : "holdings"}</div>
+                  <div style={{ fontSize: 11.5, color: INK_FAINT, marginLeft: 16, fontFamily: mono }}><span style={{ color: up(t.pl) }}>{pFmt(t.pl)}</span> {"\u00b7"} {t.n}</div>
                 </div>
               ))}
             </div>
           </div>
-          <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 10 }}>Total {allPl >= 0 ? "profit" : "loss"} on your invested amount <b style={{ fontFamily: mono }}>{inr(allInv)}</b>: <b style={{ fontFamily: mono, color: up(allPl) }}>{pFmt(allPl)}</b> ({sgn(allPl)}{Math.abs(allInv > 0 ? (allPl / allInv) * 100 : 0).toFixed(1)}%)</div>
+          
+        </Card>
+        <Card style={{ padding: 14, borderRadius: 20 }}>
+          <PlBars rows={pItems.slice().sort((a, b) => b.pl - a.pl).slice(0, 10).map((x) => ({ key: x.id, label: x.label, pl: x.pl }))} />
         </Card>
         {types.map((t, i) => pSectorCard(`${i + 2}. ${t.k === "etf" ? "ETF profit \u2014 sector wise" : t.k === "stock" ? "Stock profit \u2014 sector wise" : "Mutual fund profit \u2014 by type"}`, t.k))}
         <Card style={{ padding: 14, borderRadius: 20 }}>
@@ -4629,22 +4656,34 @@ function StockPortfolio({ holdings, setHoldings }) {
           {perfBlock("Stocks and ETFs \u2014 low performance", perfLo, CORAL)}
           {perfBlock("Sectors \u2014 high performance", secHi, TEAL)}
           {perfBlock("Sectors \u2014 low performance", secLo, CORAL)}
-          <div style={{ fontSize: 11, color: INK_FAINT, marginTop: 12, lineHeight: 1.4 }}>Profit = current value minus invested amount. Percentages in the sector cards show each part's share of your total profit and loss; a minus means that part is in loss.</div>
+          
         </Card>
       </>
     );
   })();
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10, paddingBottom: 96 }}>
-      <Card style={{ padding: 14, borderRadius: 22 }}>
-        <div style={{ display: "flex", gap: 10 }}>
-          {tile("Invested", inr(invested), INK)}
-          {tile("Current value", inr(value), INK)}
-          {tile(pl >= 0 ? "Profit" : "Loss", `${sgn(pl)}${inr(Math.abs(pl))}`, up(pl), invested > 0 ? `${sgn(plPct)}${Math.abs(plPct).toFixed(1)}%` : "")}
+      <Card style={{ padding: 16, borderRadius: 24 }}>
+        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 12, fontWeight: 650, color: INK_DIM }}>Value</div>
+            <div style={{ fontFamily: mono, fontSize: fitPx(inr(value), 30, 20), fontWeight: 800, color: INK, lineHeight: 1.1, marginTop: 3 }}>{inr(value)}</div>
+          </div>
+          {invested > 0 && <div style={{ ...chipSt(up(pl)), fontSize: 14, padding: "7px 12px" }}>{pl >= 0 ? "\u25B2" : "\u25BC"} {Math.abs(plPct).toFixed(1)}%</div>}
         </div>
-        {list.some((h) => Number(h.prev) > 0) && <div style={{ marginTop: 10, fontSize: 12.5, color: INK_DIM }}>Today <b style={{ fontFamily: mono, color: up(dayPl) }}>{sgn(dayPl)}{inr(Math.abs(dayPl))}</b></div>}
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 10 }}>
-          <span style={{ fontSize: 11.5, color: INK_FAINT, lineHeight: 1.35 }}>{lastAt ? `Prices updated ${fmtTime(lastAt)}` : "Prices not updated yet"}{" \u00b7 updates every 1 min"}</span>
+        <div style={{ marginTop: 14 }}>
+          {[["Invested", invested, INK_FAINT], ["Value", value, up(pl)]].map(([l, v, c]) => (
+            <div key={l} style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
+              <span style={{ width: 54, fontSize: 12, color: INK_DIM }}>{l}</span>
+              <div style={{ flex: 1, height: 8, background: PANEL_2, borderRadius: 9, overflow: "hidden" }}><div style={{ width: `${Math.min(100, (v / Math.max(invested, value, 1)) * 100)}%`, height: "100%", background: c, borderRadius: 9 }} /></div>
+              <span style={{ width: 66, textAlign: "right", fontFamily: mono, fontSize: 12.5, fontWeight: 700, color: INK }}>{inrC(v)}</span>
+            </div>
+          ))}
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+          <span style={chipSt(up(pl))}>{pl >= 0 ? "Profit" : "Loss"} {sgn(pl)}{inr(Math.abs(pl))}</span>
+          {list.some((h) => Number(h.prev) > 0) && <span style={chipSt(up(dayPl))}>Today {sgn(dayPl)}{inr(Math.abs(dayPl))}</span>}
+          <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 5, fontSize: 11.5, color: INK_FAINT }}><span style={{ width: 7, height: 7, borderRadius: 99, background: lastAt ? TEAL : INK_FAINT }} />{lastAt ? fmtTime(lastAt) : "\u2013"}</span>
         </div>
         {refreshMsg && <div style={{ fontSize: 12, color: CORAL, marginTop: 6, lineHeight: 1.4 }}>{refreshMsg}</div>}
       </Card>
@@ -4666,7 +4705,7 @@ function StockPortfolio({ holdings, setHoldings }) {
       ) : (
         <>
           <div style={{ display: "flex", background: PANEL_2, borderRadius: 14, padding: 3, gap: 2 }}>
-            {[["invested", "Invested amount"], ["current", "Current value"]].map(([k, l]) => <button key={k} type="button" onClick={() => setBasis(k)} style={{ flex: 1, minWidth: 0, border: "none", borderRadius: 11, padding: "8px 4px", fontSize: 13, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", background: basis === k ? PANEL : "transparent", color: basis === k ? INK : INK_FAINT, boxShadow: basis === k ? "0 1px 4px rgba(0,0,0,.10)" : "none" }}>{l}</button>)}
+            {[["invested", "Invested"], ["current", "Value"]].map(([k, l]) => <button key={k} type="button" onClick={() => setBasis(k)} style={{ flex: 1, minWidth: 0, border: "none", borderRadius: 11, padding: "8px 4px", fontSize: 13, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", background: basis === k ? PANEL : "transparent", color: basis === k ? INK : INK_FAINT, boxShadow: basis === k ? "0 1px 4px rgba(0,0,0,.10)" : "none" }}>{l}</button>)}
           </div>
           <Card style={{ padding: 14, borderRadius: 20 }}>
             <div style={capStyle}>1. Stocks, ETFs and mutual funds</div>
@@ -4680,12 +4719,12 @@ function StockPortfolio({ holdings, setHoldings }) {
                       <span style={{ flex: 1, color: INK, fontWeight: 700 }}>{t.label}</span>
                       <b style={{ fontFamily: mono, color: INK }}>{stockPct((t.value / grand) * 100)}</b>
                     </div>
-                    <div style={{ fontSize: 11.5, color: INK_FAINT, marginLeft: 16, fontFamily: mono }}>{inr(t.value)} {"\u00b7"} {t.n} {t.n === 1 ? "holding" : "holdings"}</div>
+                    <div style={{ fontSize: 11.5, color: INK_FAINT, marginLeft: 16, fontFamily: mono }}>{inr(t.value)} {"\u00b7"} {t.n}</div>
                   </div>
                 ))}
               </div>
             </div>
-            <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 10 }}>Percent of your total {basis === "invested" ? "invested amount" : "current value"}: <b style={{ fontFamily: mono }}>{inr(grand)}</b></div>
+            
           </Card>
           {typeTotals.filter((t) => t.n > 0).map((t, i) => sectorCard(`${i + 2}. ${t.k === "etf" ? "ETF allocation \u2014 sector wise" : t.k === "stock" ? "Stock allocation \u2014 sector wise" : "Mutual fund allocation \u2014 by type"}`, t.k))}
           <Card style={{ padding: 14, borderRadius: 20 }}>
