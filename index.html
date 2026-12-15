@@ -4844,7 +4844,7 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
   const setRows = (kind, rows) => setMonthly((prev) => { const c = prev[mk] || {}; const a = c.allocation || {}; return { ...prev, [mk]: { ...c, allocation: { ...a, [kind]: rows } } }; });
   const addRow = (name, amt) => { const n = (name || "").trim(); if (!n) return; setRows(tab, [...rowsOf(tab), { id: "al" + Date.now() + Math.floor(Math.random() * 1000), name: n, amount: amt === "" || amt == null ? "" : String(amt) }]); setAdding(false); setSavMode(null); };
   const expSubOptions = DAILY_EXPENSE_GROUPS[expGroup] || [];
-  const expActiveSub = "__all__"; // adding always allocates the whole main category (any expense inside it counts)
+  const expActiveSub = expSub && expSubOptions.includes(expSub) ? expSub : "__all__"; // nothing picked = whole main category (any expense inside it counts)
   const addExpenseRow = () => {
     if (!expActiveSub) return;
     const isAll = expActiveSub === "__all__";
@@ -5151,7 +5151,19 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, av
                   );
                 })}
               </div>
-              <div style={{ fontSize: 12.5, color: INK_FAINT, textAlign: "center", marginTop: 14, lineHeight: 1.4 }}>{rowsOf("expense").some((r) => !r.group && r.name === expGroup) ? `${expGroup} is already allocated. Saving updates it.` : `Any expense in ${expGroup} will count against this amount.`}</div>
+              <div style={{ marginTop: 14 }}>
+                <div style={{ fontSize: 12, color: INK_FAINT, fontWeight: 650, marginBottom: 8 }}>Specific item (optional)</div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8 }}>
+                  {expSubOptions.map((sOpt) => {
+                    const done = rowsOf("expense").some((r) => r.group === expGroup && r.name === sOpt);
+                    return <ChipButton block key={sOpt} label={done ? sOpt + " \u2713" : sOpt} icon={SUBCATEGORY_ICON[sOpt]} active={expActiveSub === sOpt} onClick={() => {
+                      if (expActiveSub === sOpt) { setExpSub(null); const exA = rowsOf("expense").find((r) => !r.group && r.name === expGroup); setNewAmt(exA ? String(exA.amount || "") : ""); setExpInside(false); return; }
+                      setExpSub(sOpt); const ex = rowsOf("expense").find((r) => r.group === expGroup && r.name === sOpt); setNewAmt(ex ? String(ex.amount || "") : ""); setExpInside(!!(ex && ex.inside));
+                    }} />;
+                  })}
+                </div>
+                <div style={{ fontSize: 12.5, color: INK_FAINT, textAlign: "center", marginTop: 10, lineHeight: 1.4 }}>{expActiveSub === "__all__" ? (rowsOf("expense").some((r) => !r.group && r.name === expGroup) ? `${expGroup} is already allocated. Saving updates it.` : `No item picked: any expense in ${expGroup} will count against this amount.`) : `Only ${expActiveSub} expenses will count against this amount. Tap it again to use the whole ${expGroup} category.`}</div>
+              </div>
               <div style={{ textAlign: "center", padding: "18px 0 16px", marginTop: 16, background: PANEL_2, borderRadius: 16 }}>
                 <div style={{ fontSize: 12, color: INK_FAINT, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 6, fontWeight: 700 }}>Amount</div>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 4 }}>
