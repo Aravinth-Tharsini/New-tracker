@@ -4791,13 +4791,14 @@ function allocUsed(r, rows, sp) {
   const sep = rows.filter((x) => x.group && allocLow(x.group) === key && !isInside(x, rows)).reduce((a, x) => a + (sp[(x.group + "|" + x.name).toLowerCase()] || 0), 0);
   return Math.max(0, (sp[key] || 0) - sep);
 }
-function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, spentByDay = () => ({}), availableFor, goalsFunding = () => ({ pool: 0, used: 0 }) }) {
+function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, availableFor, goalsFunding = () => ({ pool: 0, used: 0 }) }) {
   const [mk, setMk] = useState(initialMonth);
   const [tab, setTab] = useState("expense");
   const [adding, setAdding] = useState(false); // "+" button: opens the add form (Expenses / Savings tabs)
   const [histOpen, setHistOpen] = useState(false); // History button: earlier months' allocations
   const [histCount, setHistCount] = useState(6);
   const [weekOpen, setWeekOpen] = useState(true); // 4-week expense limit card
+  const [weekSel, setWeekSel] = useState(null); // selected week (null = current week)
   const addRef = useRef(null);
   const [cmpMode, setCmpMode] = useState("month");
   const [cm, setCm] = useState(initialMonth);
@@ -4851,28 +4852,33 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, sp
     const sr = rowsOf("saving").reduce((t, r) => { const a2 = parseFloat(r.amount) || 0; const n = String(r.name || "").toLowerCase(); if ((n === "investments" || n === "investment") && !invDone) { invDone = true; return t + Math.max(0, a2 - (spent["investment"] || 0)); } return t + a2; }, 0);
     return er + sr;
   })();
-  // ---- 4-week expense limit: planned expense money NOT yet spent, spread over the days left (day-weighted) ----
-  const eRem = rowsOf("expense").reduce((t, r) => (isInside(r, rowsOf("expense")) ? t : t + Math.max(0, (parseFloat(r.amount) || 0) - allocUsed(r, rowsOf("expense"), spent))), 0);
+  // ---- 4-week expense limit, PER ALLOCATION ITEM: each item's unspent plan is spread over the days left (day-weighted) ----
   const weekInfo = (() => {
     const [yy, mm] = mk.split("-").map(Number);
     const D = new Date(yy, mm, 0).getDate();
-    const byDay = spentByDay(mk) || {};
     const now = new Date();
     const todayD = mk === initialMonth ? now.getDate() : (mk < initialMonth ? D + 1 : 0); // past month: all weeks over, future month: none started
     const daysLeft = Math.max(0, D - todayD + 1);
-    const rate = daysLeft > 0 ? eRem / daysLeft : 0;
+    const eRows = rowsOf("expense");
+    const itemRows = eRows.filter((r) => !isInside(r, eRows));
+    const base = itemRows.map((r) => { const amt = parseFloat(r.amount) || 0; const rem = Math.max(0, amt - allocUsed(r, eRows, spent)); return { r, amt, rate: daysLeft > 0 ? rem / daysLeft : 0 }; });
     const defs = [[1, 7], [8, 14], [15, 21], [22, D]];
     const weeks = defs.map(([s0, e0], i) => {
-      let used = 0; for (let d = s0; d <= e0; d++) used += byDay[d] || 0;
+      const wSp = spentByGroup(mk, s0, e0);
       const days = e0 - s0 + 1;
       const state = e0 < todayD ? "past" : s0 <= todayD ? "current" : "future";
-      const fromD = Math.max(s0, todayD, 1);
-      const daysIn = state === "past" ? 0 : e0 - fromD + 1;
-      const left = state === "past" ? 0 : rate * daysIn;
-      const allowed = state === "past" ? null : state === "current" ? used + left : rate * days;
-      return { n: i + 1, s0, e0, days, used, state, allowed, left: allowed == null ? null : allowed - used };
+      const daysIn = state === "past" ? 0 : e0 - Math.max(s0, todayD, 1) + 1;
+      const items = base.map(({ r, amt, rate }) => {
+        const used = allocUsed(r, eRows, wSp);
+        const allowed = state === "past" ? null : state === "current" ? used + rate * daysIn : rate * days;
+        return { r, amt, used, allowed };
+      });
+      const totalUsed = Object.entries(wSp).filter(([k]) => k.indexOf("|") < 0 && k !== "investment").reduce((t, [, v]) => t + v, 0);
+      const planUsed = items.reduce((t, x) => t + x.used, 0);
+      const allowedSum = state === "past" ? null : items.reduce((t, x) => t + (x.allowed || 0), 0);
+      return { n: i + 1, s0, e0, days, state, items, planUsed, unplanned: Math.max(0, totalUsed - planUsed), allowedSum };
     });
-    return { D, weeks, rate, todayD };
+    return { D, weeks, todayD, curIdx: Math.max(0, weeks.findIndex((w) => w.state === "current")) };
   })();
   const free = budget - eLeft - sLeft;
   const spentTotal = Object.entries(spent).filter(([k]) => k.indexOf("|") < 0).reduce((a, [, v]) => a + v, 0);
@@ -4913,7 +4919,7 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, sp
   const total = kind === "saving" ? sTotal : eTotal;
   const rows = rowsOf(kind);
   const taken = new Set(rows.map((r) => r.name.toLowerCase()));
-  const step = (d) => { setMk(allocShiftMonth(mk, d)); setNewName(""); setNewAmt(""); };
+  const step = (d) => { setWeekSel(null); setMk(allocShiftMonth(mk, d)); setNewName(""); setNewAmt(""); };
   const histKeys = Object.keys(monthly).filter((k) => /^\d{4}-\d{2}$/.test(k) && k < mk && ((((monthly[k] || {}).allocation || {})[kind]) || []).some((r) => (parseFloat(r.amount) || 0) > 0)).sort().reverse();
   // Used per row: expenses = spent on that item; investments / goals = as tracked in the Summary. Other savings have no usage tracking, so they stay listed.
   const gi = goalsFunding(mk);
@@ -5055,37 +5061,61 @@ function MonthlyAllocation({ initialMonth, monthly, setMonthly, spentByGroup, sp
       })()}
       {(() => {
         const wk = weekInfo.weeks, mn = allocMonthName(mk).slice(0, 3);
-        const fmtR = (w) => `${w.s0}\u2013${w.e0} ${mn}`;
+        const sel = weekSel != null && weekSel < wk.length ? weekSel : weekInfo.curIdx;
+        const w = wk[sel];
+        const leftW = w.allowedSum == null ? null : w.allowedSum - w.planUsed;
         return (
           <Card style={{ padding: 14, borderRadius: 20 }}>
             <button type="button" onClick={() => setWeekOpen(!weekOpen)} style={{ display: "flex", width: "100%", alignItems: "center", justifyContent: "space-between", background: "transparent", border: "none", padding: 0, cursor: "pointer", fontFamily: "inherit" }}>
               <div style={{ textAlign: "left" }}>
-                <div style={{ fontSize: 14, fontWeight: 800, color: INK, fontFamily: disp }}>Weekly expense limit</div>
-                <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 2 }}>{weekInfo.rate > 0 ? `${inr(Math.round(weekInfo.rate))} a day from your unspent plan` : "4 weeks, split by days"}</div>
+                <div style={{ fontSize: 14, fontWeight: 800, color: INK, fontFamily: disp }}>Weekly limit by allocation</div>
+                <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 2 }}>Each item's unspent plan, split by days</div>
               </div>
               <ChevronRight size={18} color={INK_FAINT} style={{ transform: weekOpen ? "rotate(90deg)" : "none", transition: "transform .18s ease" }} />
             </button>
             {weekOpen && (
               <div style={{ marginTop: 10 }}>
-                {eRem <= 0 && weekInfo.weeks.every((w) => w.state !== "past") && <div style={{ fontSize: 12, color: INK_FAINT, marginBottom: 8 }}>Add expense allocations to get weekly limits.</div>}
-                {wk.map((w) => {
-                  const over = w.allowed != null && w.used > w.allowed + 0.5;
-                  const pct = w.allowed != null && w.allowed > 0 ? Math.min(100, (w.used / w.allowed) * 100) : (w.used > 0 ? 100 : 0);
-                  const cur = w.state === "current";
+                <div style={{ display: "flex", background: PANEL_2, borderRadius: 12, padding: 3, gap: 2 }}>
+                  {wk.map((x, i) => (
+                    <button key={x.n} type="button" onClick={() => setWeekSel(i)} style={{ flex: 1, minWidth: 0, border: "none", borderRadius: 9, padding: "6px 2px", fontFamily: "inherit", cursor: "pointer", background: i === sel ? PANEL : "transparent", boxShadow: i === sel ? "0 1px 4px rgba(0,0,0,.10)" : "none", color: i === sel ? INK : INK_FAINT }}>
+                      <div style={{ fontSize: 12.5, fontWeight: 800 }}>Week {x.n}{x.state === "current" ? " \u2022" : ""}</div>
+                      <div style={{ fontSize: 10.5, fontWeight: 600 }}>{x.s0}\u2013{x.e0} {mn}</div>
+                    </button>
+                  ))}
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginTop: 12, gap: 8 }}>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: INK }}>{w.state === "current" ? "This week" : w.state === "past" ? "Past week" : "Coming week"} <span style={{ fontSize: 11.5, fontWeight: 650, color: INK_FAINT }}>{w.days} days</span></div>
+                  <div style={{ fontFamily: mono, fontSize: 13, fontWeight: 800, color: leftW == null ? INK_DIM : leftW < 0 ? CORAL : TEAL }}>{leftW == null ? "Done" : leftW < 0 ? `${inr(-leftW)} over` : `${inr(leftW)} left`}</div>
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between", fontFamily: mono, fontSize: 11.5, color: INK_DIM, marginTop: 3 }}>
+                  <span>Allowed {w.allowedSum == null ? "\u2014" : inr(Math.round(w.allowedSum))}</span><span>Used {inr(w.planUsed)}</span>
+                </div>
+                {w.items.length === 0 && <div style={{ fontSize: 12, color: INK_FAINT, marginTop: 10 }}>Add expense allocations to get weekly limits.</div>}
+                {w.items.map((x) => {
+                  const r = x.r, gk = r.group ? allocIconKey(r) : r.name;
+                  const RI = EXPENSE_GROUP_ICON[gk] || Receipt, rc = EXPENSE_GROUP_COLOR[gk] || BRASS;
+                  const over = x.allowed != null && x.used > x.allowed + 0.5;
+                  const pct = x.allowed != null && x.allowed > 0 ? Math.min(100, (x.used / x.allowed) * 100) : (x.used > 0 ? 100 : 0);
                   return (
-                    <div key={w.n} style={{ padding: "10px 10px", marginTop: 6, borderRadius: 14, background: cur ? "rgba(0,113,227,0.08)" : PANEL_2, border: cur ? `1.5px solid ${BRASS}` : "1.5px solid transparent", opacity: w.state === "past" && w.used === 0 ? 0.6 : 1 }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
-                        <div style={{ fontSize: 13.5, fontWeight: 800, color: INK }}>Week {w.n} <span style={{ fontSize: 11.5, fontWeight: 650, color: INK_FAINT }}>{fmtR(w)} {"\u00b7"} {w.days}d{cur ? " \u00b7 this week" : ""}</span></div>
-                        <div style={{ fontFamily: mono, fontSize: 12.5, fontWeight: 800, color: w.allowed == null ? INK_DIM : over ? CORAL : TEAL, whiteSpace: "nowrap" }}>{w.allowed == null ? "Done" : over ? `${inr(w.used - w.allowed)} over` : `${inr(w.left)} left`}</div>
+                    <div key={r.id} style={{ marginTop: 10, paddingTop: 10, borderTop: `1px solid ${LINE}` }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                        <div style={{ width: 30, height: 30, borderRadius: 10, background: hexA(rc, LT_DARK ? 0.22 : 0.13), display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><RI size={15} color={rc} strokeWidth={2.2} /></div>
+                        <div style={{ flex: 1, minWidth: 0, fontSize: 13.5, fontWeight: 750, color: INK, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.name}{r.group && !allocTagRedundant(r) ? <span style={{ fontSize: 11, fontWeight: 650, color: INK_FAINT }}> {"\u00b7"} {r.group}</span> : null}</div>
+                        <div style={{ fontFamily: mono, fontSize: 12.5, fontWeight: 800, color: x.allowed == null ? INK_DIM : over ? CORAL : TEAL, whiteSpace: "nowrap" }}>{x.allowed == null ? "Done" : over ? `${inr(x.used - x.allowed)} over` : `${inr(x.allowed - x.used)} left`}</div>
                       </div>
-                      <div style={{ height: 7, borderRadius: 99, background: LINE, overflow: "hidden", marginTop: 7 }}><div style={{ width: `${pct}%`, height: "100%", background: over ? CORAL : BRASS }} /></div>
-                      <div style={{ display: "flex", justifyContent: "space-between", fontFamily: mono, fontSize: 11.5, color: INK_DIM, marginTop: 5 }}>
-                        <span>Allowed {w.allowed == null ? "\u2014" : inr(Math.round(w.allowed))}</span><span>Used {inr(w.used)}</span>
+                      <div style={{ height: 6, borderRadius: 99, background: LINE, overflow: "hidden", marginTop: 8 }}><div style={{ width: `${pct}%`, height: "100%", background: over ? CORAL : rc }} /></div>
+                      <div style={{ display: "flex", justifyContent: "space-between", fontFamily: mono, fontSize: 11.5, color: INK_DIM, marginTop: 4 }}>
+                        <span>Allowed {x.allowed == null ? "\u2014" : inr(Math.round(x.allowed))}</span><span>Used {inr(x.used)}</span>
                       </div>
                     </div>
                   );
                 })}
-                <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 10, lineHeight: 1.4 }}>Allowed = your unspent expense plan {"\u00f7"} days left, times the days in each week. Overspend in one week lowers the next weeks.</div>
+                {w.unplanned > 0.5 && (
+                  <div style={{ marginTop: 10, paddingTop: 10, borderTop: `1px solid ${LINE}`, display: "flex", justifyContent: "space-between", fontSize: 12.5, color: INK_DIM }}>
+                    <span>Not in your allocation</span><span style={{ fontFamily: mono, fontWeight: 800, color: CORAL }}>{inr(w.unplanned)} used</span>
+                  </div>
+                )}
+                <div style={{ fontSize: 11.5, color: INK_FAINT, marginTop: 12, lineHeight: 1.4 }}>Allowed = each item's unspent plan {"\u00f7"} days left, times the days in the week. Overspend in one week lowers the later weeks for that item.</div>
               </div>
             )}
           </Card>
@@ -12406,7 +12436,7 @@ const rd = fqE === "Daily" ? Object.keys(NATIVE_WD) : datedRepeat ? [] : (e.repe
               {catTab === "stocks" && <StockPortfolio holdings={stockHoldings} setHoldings={setStockHoldings} />}
               {catTab === "allocation" && (
                 <div style={{ paddingBottom: 96 }}>
-                <MonthlyAllocation spentByDay={(mk) => { const out = {}; Object.entries(dailyLogs).filter(([d]) => d.slice(0, 7) === mk).forEach(([d, log]) => { const day = Number(d.slice(8, 10)); (log.expenses || []).forEach((e) => { if (String(e.group || "").toLowerCase() === "investment") return; out[day] = (out[day] || 0) + (Number(e.amount) || 0); }); }); return out; }} initialMonth={curMonth} monthly={financeMonthly} setMonthly={setFinanceMonthly} goalsFunding={goalsFundingFor} availableFor={(mk) => budgetUpToMonth(mk, "onlineBalance") + budgetUpToMonth(mk, "cashBalance") - expensesUpToMonthByMethod(mk, "online") - expensesUpToMonthByMethod(mk, "cash") - cashAdjUpToMonth(mk, "online") - cashAdjUpToMonth(mk, "cash")} spentByGroup={(mk) => { const out = {}; Object.entries(dailyLogs).filter(([d]) => d.slice(0, 7) === mk).forEach(([, log]) => (log.expenses || []).forEach((e) => { const k = String(e.group || "General").toLowerCase(); out[k] = (out[k] || 0) + (Number(e.amount) || 0); const k2 = k + "|" + String(e.subcategory || "").toLowerCase(); out[k2] = (out[k2] || 0) + (Number(e.amount) || 0); const aliasSub = { "emi": "emi", "electricity bill": "electricity", "recharge": "recharge", "rent": "rent" }[k]; if (aliasSub) { const k3 = "other|" + aliasSub; out[k3] = (out[k3] || 0) + (Number(e.amount) || 0); } })); return out; }} />
+                <MonthlyAllocation initialMonth={curMonth} monthly={financeMonthly} setMonthly={setFinanceMonthly} goalsFunding={goalsFundingFor} availableFor={(mk) => budgetUpToMonth(mk, "onlineBalance") + budgetUpToMonth(mk, "cashBalance") - expensesUpToMonthByMethod(mk, "online") - expensesUpToMonthByMethod(mk, "cash") - cashAdjUpToMonth(mk, "online") - cashAdjUpToMonth(mk, "cash")} spentByGroup={(mk, d1 = 1, d2 = 31) => { const out = {}; Object.entries(dailyLogs).filter(([d]) => d.slice(0, 7) === mk && Number(d.slice(8, 10)) >= d1 && Number(d.slice(8, 10)) <= d2).forEach(([, log]) => (log.expenses || []).forEach((e) => { const k = String(e.group || "General").toLowerCase(); out[k] = (out[k] || 0) + (Number(e.amount) || 0); const k2 = k + "|" + String(e.subcategory || "").toLowerCase(); out[k2] = (out[k2] || 0) + (Number(e.amount) || 0); const aliasSub = { "emi": "emi", "electricity bill": "electricity", "recharge": "recharge", "rent": "rent" }[k]; if (aliasSub) { const k3 = "other|" + aliasSub; out[k3] = (out[k3] || 0) + (Number(e.amount) || 0); } })); return out; }} />
                 </div>
               )}
               {catTab === "financegoals" && (
